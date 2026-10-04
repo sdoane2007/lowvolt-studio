@@ -4,6 +4,7 @@ import { apiError, getProjectRole, requireApiUser } from "@/app/lib/api";
 import { canEdit, canEditSystemInfo } from "@/app/lib/access";
 
 type RouteContext = { params: Promise<{ projectId: string }> };
+type Bucket = Awaited<ReturnType<typeof requireApiUser>> extends infer A ? A extends { bindings: { BUCKET: infer B } } ? B : never : never;
 
 export async function GET(request: Request, context: RouteContext) {
   try {
@@ -43,8 +44,22 @@ export async function DELETE(_request: Request, context: RouteContext) {
     const role = await getProjectRole(auth.db, projectId, auth.user.email);
     if (role !== "OWNER") return Response.json({ error: "Only the workspace owner can delete this project." }, { status: 403 });
     await auth.db.delete(projects).where(eq(projects.id, projectId));
+    // Database rows cascade, but stored files do not. Remove them so they don't pile up in storage.
+    try { await deleteProjectFiles(auth.bindings.BUCKET, projectId); }
+    catch (error) { console.error("Project deleted but some stored files could not be removed.", { projectId, error }); }
     return Response.json({ ok: true });
   } catch (error) { return apiError(error); }
+}
+
+async function deleteProjectFiles(bucket: Bucket, projectId: string) {
+  const prefix = `projects/${projectId}/`;
+  let cursor: string | undefined;
+  do {
+    const listed = await bucket.list({ prefix, cursor, limit: 1000 });
+    const keys = listed.objects.map((object: { key: string }) => object.key);
+    if (keys.length) await bucket.delete(keys);
+    cursor = listed.truncated ? listed.cursor : undefined;
+  } while (cursor);
 }
 
 export async function PATCH(request: Request, context: RouteContext) {
