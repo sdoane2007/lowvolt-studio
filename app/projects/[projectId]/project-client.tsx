@@ -283,7 +283,7 @@ export function ProjectClient({ projectId, initialTab = "prints" }: { projectId:
         </table></div> : <div className="panel-empty"><b>No devices to report yet</b>Place devices on a project print and they will appear here automatically.</div>}
       </section>}
 
-      {activeTab === "reports" && data.project.organizationId && canViewPricing(role) && <ProjectEstimate organizationId={data.project.organizationId} rows={partRows} refreshKey={estimateRefresh} />}
+      {activeTab === "reports" && data.project.organizationId && canViewPricing(role) && <ProjectEstimate organizationId={data.project.organizationId} project={data.project} rows={partRows} refreshKey={estimateRefresh} />}
       {activeTab === "reports" && <QuotedHoursReport projectId={projectId} prints={prints} editable={canEdit(role)} onSaved={(id, quotedHours, updatedAt) => setData(current => current ? { ...current, project: { ...current.project, updatedAt }, prints: current.prints.map(print => print.id === id ? { ...print, quotedHours } : print) } : current)} />}
       {activeTab === "reports" && <WireEstimateReport projectId={projectId} projectName={project.name} prints={prints} />}
 

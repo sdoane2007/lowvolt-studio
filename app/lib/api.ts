@@ -93,3 +93,13 @@ export async function getWorkspaceRole(db: ReturnType<typeof getDb>, workspaceId
   const [membership] = await db.select({ role: organizationMembers.role }).from(organizationMembers).where(and(eq(organizationMembers.organizationId, workspaceId), eq(organizationMembers.userEmail, email))).limit(1);
   return isProjectRole(membership?.role) ? membership.role : null;
 }
+
+/** Signs in the caller and checks their workspace role; returns a ready error response when access is denied. */
+export async function requireWorkspaceAccess(workspaceId: string, allowed: (role: ProjectRole) => boolean, deniedMessage: string) {
+  const auth = await requireApiUser();
+  if (!auth) return { response: Response.json({ error: "Sign in is required." }, { status: 401 }) } as const;
+  const role = await getWorkspaceRole(auth.db, workspaceId, auth.user.email);
+  if (!role) return { response: Response.json({ error: "Workspace not found." }, { status: 404 }) } as const;
+  if (!allowed(role)) return { response: Response.json({ error: deniedMessage }, { status: 403 }) } as const;
+  return { ...auth, role } as const;
+}

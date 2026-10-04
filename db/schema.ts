@@ -1,4 +1,4 @@
-import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const users = sqliteTable("users", {
   email: text("email").primaryKey(),
@@ -155,3 +155,34 @@ export const priceBookItems = sqliteTable("price_book_items", {
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
 }, table => [index("idx_price_book_items_organization").on(table.organizationId)]);
+
+export const customers = sqliteTable("customers", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  contactName: text("contact_name").notNull().default(""),
+  email: text("email").notNull().default(""),
+  phone: text("phone").notNull().default(""),
+  address: text("address").notNull().default(""),
+  notes: text("notes").notNull().default(""),
+  createdBy: text("created_by").notNull().references(() => users.email),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+}, table => [index("idx_customers_organization").on(table.organizationId)]);
+
+export const proposals = sqliteTable("proposals", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  number: integer("number").notNull(),
+  projectId: text("project_id").references(() => projects.id, { onDelete: "set null" }),
+  customerId: text("customer_id").references(() => customers.id, { onDelete: "set null" }),
+  title: text("title").notNull(),
+  status: text("status").notNull().default("DRAFT"),
+  contentJson: text("content_json").notNull(),
+  total: real("total").notNull().default(0),
+  validUntil: text("valid_until"),
+  statusChangedAt: integer("status_changed_at"),
+  createdBy: text("created_by").notNull().references(() => users.email),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+}, table => [uniqueIndex("idx_proposals_organization_number").on(table.organizationId, table.number), index("idx_proposals_project").on(table.projectId)]);
