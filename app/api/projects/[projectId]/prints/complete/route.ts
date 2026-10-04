@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { prints, projects } from "@/db/schema";
 import { apiError, getProjectRole, requireApiUser } from "@/app/lib/api";
 import { canEdit } from "@/app/lib/access";
-import { printUploadPrefix } from "@/app/lib/print-upload";
+import { MAX_PRINT_SIZE, printUploadPrefix } from "@/app/lib/print-upload";
 
 type RouteContext = { params: Promise<{ projectId: string }> };
 const allowedTypes = new Set(["application/pdf", "image/png", "image/jpeg", "image/webp"]);
@@ -22,7 +22,7 @@ export async function POST(request: Request, context: RouteContext) {
     const requestedName = cleanText(payload.name, 120);
     const size = Number(payload.size);
     const chunkCount = Number(payload.chunkCount);
-    if (!/^[0-9a-f-]{36}$/i.test(id) || !fileName || !allowedTypes.has(mimeType) || !Number.isFinite(size) || !Number.isInteger(chunkCount) || chunkCount < 1 || chunkCount > 100) return Response.json({ error: "The upload could not be finalized." }, { status: 400 });
+    if (!/^[0-9a-f-]{36}$/i.test(id) || !fileName || !allowedTypes.has(mimeType) || !Number.isFinite(size) || size < 1 || size > MAX_PRINT_SIZE || !Number.isInteger(chunkCount) || chunkCount < 1 || chunkCount > 100) return Response.json({ error: "The upload could not be finalized." }, { status: 400 });
 
     const prefix = printUploadPrefix(projectId, id);
     const listed = await auth.bindings.BUCKET.list({ prefix, limit: 1000 });

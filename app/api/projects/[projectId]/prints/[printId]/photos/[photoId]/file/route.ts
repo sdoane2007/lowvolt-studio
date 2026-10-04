@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { printPhotos } from "@/db/schema";
 import { apiError, getProjectRole, requireApiUser } from "@/app/lib/api";
+import { attachmentDisposition } from "@/app/lib/note-attachments";
 
 type RouteContext = { params: Promise<{ projectId: string; printId: string; photoId: string }> };
 
@@ -17,6 +18,6 @@ export async function GET(_request: Request, context: RouteContext) {
     if (!photo) return Response.json({ error: "Photo not found." }, { status: 404 });
     const object = await auth.bindings.BUCKET.get(photo.storageKey);
     if (!object) return Response.json({ error: "Stored photo not found." }, { status: 404 });
-    return new Response(object.body, { headers: { "content-type": photo.mimeType, "content-length": String(photo.size), "content-disposition": `inline; filename="${photo.fileName.replace(/["\r\n]/g, "-")}"`, "cache-control": "private, max-age=300" } });
+    return new Response(object.body, { headers: { "content-type": photo.mimeType, "content-length": String(photo.size), "content-disposition": attachmentDisposition(photo.fileName, true), "cache-control": "private, max-age=300", "x-content-type-options": "nosniff" } });
   } catch (error) { return apiError(error); }
 }
