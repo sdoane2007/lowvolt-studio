@@ -1,0 +1,1 @@
+ALTER TABLE `print_photos` ADD `page_number` integer DEFAULT 1 NOT NULL;

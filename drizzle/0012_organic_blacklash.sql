@@ -1,0 +1,1 @@
+ALTER TABLE `prints` ADD `quoted_hours` real;

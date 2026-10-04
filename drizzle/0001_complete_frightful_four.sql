@@ -1,0 +1,2 @@
+ALTER TABLE `prints` ADD `setup_json` text DEFAULT '{"rotation":0,"crop":null,"pixelsPerFoot":null,"complete":false}' NOT NULL;--> statement-breakpoint
+ALTER TABLE `prints` ADD `layout_json` text DEFAULT '[]' NOT NULL;
