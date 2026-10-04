@@ -88,3 +88,8 @@ export function apiError(error: unknown) {
     { status: 500 },
   );
 }
+
+export async function getWorkspaceRole(db: ReturnType<typeof getDb>, workspaceId: string, email: string): Promise<ProjectRole | null> {
+  const [membership] = await db.select({ role: organizationMembers.role }).from(organizationMembers).where(and(eq(organizationMembers.organizationId, workspaceId), eq(organizationMembers.userEmail, email))).limit(1);
+  return isProjectRole(membership?.role) ? membership.role : null;
+}

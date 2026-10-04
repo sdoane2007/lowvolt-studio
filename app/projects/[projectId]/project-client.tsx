@@ -5,7 +5,8 @@ import { QuotedHoursReport } from "@/app/components/quoted-hours-report";
 import { buildWireEstimate, roundedWireFeet, type WireRow } from "@/app/lib/wire-estimate";
 import { WireEstimateReport } from "@/app/components/wire-estimate-report";
 import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { canEdit, canManageMembers, roleDetails, type ProjectRole } from "@/app/lib/access";
+import { canEdit, canManageMembers, canViewPricing, roleDetails, type ProjectRole } from "@/app/lib/access";
+import { ProjectEstimate } from "@/app/components/project-estimate";
 import { deviceTypes, systems } from "@/app/lib/device-catalog";
 
 type ProjectPrint = { quotedHours?: number | null; id: string; name: string; fileName: string; mimeType: string; size: number; uploadedBy: string; createdAt: number; layoutJson?: string | null };
@@ -52,6 +53,8 @@ export function ProjectClient({ projectId, initialTab = "prints" }: { projectId:
     return () => window.clearTimeout(task);
   }, [load]);
   const reportRows = useMemo(() => buildDeviceReport(data?.prints || [], reportGrouping, deviceTypes, systems), [data?.prints, reportGrouping]);
+  const partRows = useMemo(() => buildDeviceReport(data?.prints || [], "parts", deviceTypes, systems), [data?.prints]);
+  const [estimateRefresh, setEstimateRefresh] = useState(0);
   const reportTotals = useMemo(() => ({
     devices: reportRows.reduce((total, row) => total + row.count, 0),
     types: new Set(reportRows.map((row) => `${row.system}:${row.device}`)).size,
@@ -248,7 +251,7 @@ export function ProjectClient({ projectId, initialTab = "prints" }: { projectId:
 
     <nav className="project-tabs" role="tablist" aria-label="Project sections">
       <button type="button" role="tab" aria-selected={activeTab === "prints"} className={activeTab === "prints" ? "active" : ""} onClick={() => setActiveTab("prints")}>Prints <span>{prints.length}</span></button>
-      <button type="button" role="tab" aria-selected={activeTab === "reports"} className={activeTab === "reports" ? "active" : ""} onClick={() => { setActiveTab("reports"); void load(); }}>Reports <span>{reportTotals.devices}</span></button>
+      <button type="button" role="tab" aria-selected={activeTab === "reports"} className={activeTab === "reports" ? "active" : ""} onClick={() => { setActiveTab("reports"); setEstimateRefresh(value => value + 1); void load(); }}>Reports <span>{reportTotals.devices}</span></button>
       <button type="button" role="tab" aria-selected={activeTab === "users"} className={activeTab === "users" ? "active" : ""} onClick={() => setActiveTab("users")}>Users <span>{members.length}</span></button>
     </nav>
 
@@ -280,6 +283,7 @@ export function ProjectClient({ projectId, initialTab = "prints" }: { projectId:
         </table></div> : <div className="panel-empty"><b>No devices to report yet</b>Place devices on a project print and they will appear here automatically.</div>}
       </section>}
 
+      {activeTab === "reports" && data.project.organizationId && canViewPricing(role) && <ProjectEstimate organizationId={data.project.organizationId} rows={partRows} refreshKey={estimateRefresh} />}
       {activeTab === "reports" && <QuotedHoursReport projectId={projectId} prints={prints} editable={canEdit(role)} onSaved={(id, quotedHours, updatedAt) => setData(current => current ? { ...current, project: { ...current.project, updatedAt }, prints: current.prints.map(print => print.id === id ? { ...print, quotedHours } : print) } : current)} />}
       {activeTab === "reports" && <WireEstimateReport projectId={projectId} projectName={project.name} prints={prints} />}
 

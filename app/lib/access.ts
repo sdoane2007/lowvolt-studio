@@ -56,3 +56,12 @@ export function canManagePrintPhotos(role: ProjectRole) {
 export function canManageMembers(role: ProjectRole) {
   return role === "OWNER" || role === "ADMIN";
 }
+
+// Pricing stays hidden from field users; only office roles see cost and sell values.
+export function canViewPricing(role: ProjectRole) {
+  return canEdit(role);
+}
+
+export function canManagePricing(role: ProjectRole) {
+  return role === "OWNER" || role === "ADMIN";
+}

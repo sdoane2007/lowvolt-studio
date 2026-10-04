@@ -19,6 +19,8 @@ export const organizations = sqliteTable("organizations", {
   slug: text("slug").notNull().unique(),
   logoStorageKey: text("logo_storage_key"),
   logoMimeType: text("logo_mime_type"),
+  laborRate: real("labor_rate"),
+  defaultMarkupPercent: real("default_markup_percent"),
   createdBy: text("created_by").notNull().references(() => users.email),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
@@ -132,3 +134,24 @@ export const noteAttachments = sqliteTable("note_attachments", {
   uploadedBy: text("uploaded_by").notNull().references(() => users.email),
   createdAt: integer("created_at").notNull(),
 }, table => [index("idx_note_attachments_project_print").on(table.projectId, table.printId)]);
+
+export const priceBookItems = sqliteTable("price_book_items", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  partNumber: text("part_number").notNull().default(""),
+  manufacturer: text("manufacturer").notNull().default(""),
+  model: text("model").notNull().default(""),
+  description: text("description").notNull().default(""),
+  category: text("category").notNull().default(""),
+  vendor: text("vendor").notNull().default(""),
+  unit: text("unit").notNull().default("ea"),
+  unitCost: real("unit_cost"),
+  unitSell: real("unit_sell"),
+  laborHours: real("labor_hours"),
+  takeoffDevice: text("takeoff_device").notNull().default(""),
+  notes: text("notes").notNull().default(""),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  createdBy: text("created_by").notNull().references(() => users.email),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+}, table => [index("idx_price_book_items_organization").on(table.organizationId)]);
