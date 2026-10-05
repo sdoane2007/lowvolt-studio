@@ -155,3 +155,19 @@ export const priceBookItems = sqliteTable("price_book_items", {
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
 }, table => [index("idx_price_book_items_organization").on(table.organizationId)]);
+
+// Workspace proposal defaults (company contact block, boilerplate, tax, deposit). Office roles only.
+export const proposalSettings = sqliteTable("proposal_settings", {
+  organizationId: text("organization_id").primaryKey().references(() => organizations.id, { onDelete: "cascade" }),
+  settingsJson: text("settings_json").notNull(),
+  updatedBy: text("updated_by").notNull().references(() => users.email),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+// One customer proposal per project. Line pricing is rebuilt from the live takeoff estimate, so only text and options are stored.
+export const projectProposals = sqliteTable("project_proposals", {
+  projectId: text("project_id").primaryKey().references(() => projects.id, { onDelete: "cascade" }),
+  proposalJson: text("proposal_json").notNull(),
+  updatedBy: text("updated_by").notNull().references(() => users.email),
+  updatedAt: integer("updated_at").notNull(),
+});
