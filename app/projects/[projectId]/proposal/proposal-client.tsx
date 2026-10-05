@@ -1,0 +1,280 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { deviceTypes, systems } from "@/app/lib/device-catalog";
+import { buildDeviceReport } from "@/app/lib/parts-report";
+import { buildEstimate, type PriceBookItem, type PriceBookSettings } from "@/app/lib/price-book";
+import {
+  PRICING_STYLES, PRICING_STYLE_LABELS, buildProposalPricing, cleanProposal, cleanSettings, defaultProposal, defaultScope,
+  type Proposal, type ProposalSettings,
+} from "@/app/lib/proposal";
+import { ProposalDocument } from "./proposal-document";
+import styles from "./proposal.module.css";
+
+type ProjectPayload = {
+  project: { id: string; organizationId: string | null; name: string; siteName: string; address: string; companyName: string };
+  prints: { id: string; name: string; mimeType: string; layoutJson?: string | null }[];
+};
+type ProposalPayload = {
+  organizationId: string;
+  canManageSettings: boolean;
+  companyLogoUrl: string | null;
+  settings: ProposalSettings;
+  proposal: (Record<string, unknown> & { updatedAt: number; updatedBy: string }) | null;
+};
+type PriceBookPayload = { items: PriceBookItem[]; settings: PriceBookSettings };
+
+async function getJson<T>(url: string, fallbackError: string): Promise<T> {
+  const response = await fetch(url, { cache: "no-store" });
+  const text = await response.text();
+  let payload: Record<string, unknown> = {};
+  try { payload = text ? JSON.parse(text) : {}; } catch { payload = { error: text.slice(0, 200) }; }
+  if (!response.ok) throw new Error(typeof payload.error === "string" ? payload.error : fallbackError);
+  return payload as T;
+}
+
+async function sendJson(url: string, method: "PUT", body: unknown, fallbackError: string) {
+  const response = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const text = await response.text();
+  let payload: Record<string, unknown> = {};
+  try { payload = text ? JSON.parse(text) : {}; } catch { payload = { error: text.slice(0, 200) }; }
+  if (!response.ok) throw new Error(typeof payload.error === "string" ? payload.error : fallbackError);
+  return payload;
+}
+
+function Field({ label, full, children, hint }: { label: string; full?: boolean; children: ReactNode; hint?: string }) {
+  return <label className={`${styles.field} ${full ? styles.full : ""}`}>{label}{children}{hint && <span className={styles.hint}>{hint}</span>}</label>;
+}
+
+const numberOrNull = (value: string) => {
+  if (value.trim() === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.min(100, Math.max(0, number)) : null;
+};
+const finiteOrZero = (value: string) => { const number = Number(value); return Number.isFinite(number) ? number : 0; };
+
+export function ProposalClient({ projectId }: { projectId: string }) {
+  const [project, setProject] = useState<ProjectPayload | null>(null);
+  const [meta, setMeta] = useState<Omit<ProposalPayload, "settings" | "proposal"> | null>(null);
+  const [priceBook, setPriceBook] = useState<PriceBookPayload | null>(null);
+  const [settings, setSettings] = useState<ProposalSettings | null>(null);
+  const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [settingsDirty, setSettingsDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  const rows = useMemo(() => buildDeviceReport(project?.prints || [], "parts", deviceTypes, systems), [project?.prints]);
+  const estimate = useMemo(() => priceBook ? buildEstimate(rows, priceBook.items, priceBook.settings) : null, [rows, priceBook]);
+  const pricing = useMemo(() => estimate && proposal ? buildProposalPricing(estimate, proposal, priceBook?.settings.laborRate ?? null) : null, [estimate, proposal, priceBook]);
+
+  const load = useCallback(async () => {
+    setError("");
+    try {
+      const [projectData, proposalData] = await Promise.all([
+        getJson<ProjectPayload>(`/api/projects/${projectId}`, "The project could not be loaded."),
+        getJson<ProposalPayload>(`/api/projects/${projectId}/proposal`, "The proposal could not be loaded."),
+      ]);
+      const priceBookData = await getJson<PriceBookPayload>(`/api/workspaces/${proposalData.organizationId}/price-book`, "The price book could not be loaded.");
+      const projectRows = buildDeviceReport(projectData.prints, "parts", deviceTypes, systems);
+      const projectEstimate = buildEstimate(projectRows, priceBookData.items, priceBookData.settings);
+      const base = defaultProposal(projectData.project, proposalData.settings, projectEstimate);
+      const stored = proposalData.proposal;
+      setProject(projectData);
+      setPriceBook(priceBookData);
+      setSettings(proposalData.settings);
+      setMeta({ organizationId: proposalData.organizationId, canManageSettings: proposalData.canManageSettings, companyLogoUrl: proposalData.companyLogoUrl });
+      setProposal(stored ? { ...cleanProposal(stored, base), updatedAt: stored.updatedAt, updatedBy: stored.updatedBy } : base);
+      setDirty(false); setSettingsDirty(false);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "The proposal could not be loaded."); }
+  }, [projectId]);
+
+  useEffect(() => { const task = window.setTimeout(() => void load(), 0); return () => window.clearTimeout(task); }, [load]);
+
+  /** Re-reads the prints and price book without touching unsaved proposal edits. */
+  const [refreshing, setRefreshing] = useState(false);
+  async function refreshPrices() {
+    if (!meta || refreshing) return;
+    setRefreshing(true); setError("");
+    try {
+      const [projectData, priceBookData] = await Promise.all([
+        getJson<ProjectPayload>(`/api/projects/${projectId}`, "The project could not be loaded."),
+        getJson<PriceBookPayload>(`/api/workspaces/${meta.organizationId}/price-book`, "The price book could not be loaded."),
+      ]);
+      setProject(projectData); setPriceBook(priceBookData); setMessage("Prices and quantities refreshed from the takeoff and price book.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Prices could not be refreshed."); }
+    finally { setRefreshing(false); }
+  }
+
+  useEffect(() => {
+    if (!dirty && !settingsDirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, settingsDirty]);
+
+  const update = <K extends keyof Proposal>(key: K, value: Proposal[K]) => { setProposal(current => current ? { ...current, [key]: value } : current); setDirty(true); setMessage(""); };
+  const updateSettings = <K extends keyof ProposalSettings>(key: K, value: ProposalSettings[K]) => { setSettings(current => current ? { ...current, [key]: value } : current); setSettingsDirty(true); setMessage(""); };
+
+  async function save() {
+    if (!proposal || saving) return;
+    setSaving(true); setError("");
+    try {
+      const payload = await sendJson(`/api/projects/${projectId}/proposal`, "PUT", { proposal }, "The proposal could not be saved.");
+      const saved = payload.proposal as Proposal;
+      setProposal(saved); setDirty(false); setMessage(`Proposal saved ${new Date(saved.updatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "The proposal could not be saved."); }
+    finally { setSaving(false); }
+  }
+
+  async function saveSettings() {
+    if (!settings || !meta || savingSettings) return;
+    setSavingSettings(true); setError("");
+    try {
+      const payload = await sendJson(`/api/workspaces/${meta.organizationId}/proposal-settings`, "PUT", { settings }, "Company proposal settings could not be saved.");
+      setSettings(cleanSettings(payload.settings)); setSettingsDirty(false); setMessage("Company proposal settings saved. They apply to every proposal.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Company proposal settings could not be saved."); }
+    finally { setSavingSettings(false); }
+  }
+
+  function printProposal() {
+    if (!proposal) return;
+    const previous = document.title;
+    // The browser uses the page title as the suggested PDF file name.
+    document.title = `Proposal ${proposal.number} - ${proposal.title}`.replace(/[\\/:*?"<>|]+/g, "-");
+    window.addEventListener("afterprint", () => { document.title = previous; }, { once: true });
+    window.print();
+  }
+
+  function applyCompanyDefaults() {
+    if (!settings || !proposal) return;
+    if (!window.confirm("Replace this proposal's exclusions, terms, deposit, tax, and signer with your company defaults?")) return;
+    setProposal({ ...proposal, exclusions: settings.exclusions, terms: settings.terms, depositPercent: settings.depositPercent, taxPercent: settings.taxPercent, validDays: settings.validDays, signerName: settings.signerName, signerTitle: settings.signerTitle });
+    setDirty(true);
+  }
+
+  if (!project || !proposal || !settings || !pricing || !meta || !priceBook) {
+    return <div className="app-main"><Link className="detail-back" href={`/projects/${projectId}`}>← Back to project</Link>{error ? <div className="error-banner">{error}</div> : <div className="loading-line" />}</div>;
+  }
+
+  const adjustments = proposal.adjustments;
+  const setAdjustment = (index: number, change: Partial<{ label: string; amount: number }>) => update("adjustments", adjustments.map((item, position) => position === index ? { ...item, ...change } : item));
+
+  return <div className="app-main">
+    <div className={styles.noPrint}>
+      <Link className="detail-back" href={`/projects/${projectId}?tab=reports`}>← Back to project</Link>
+      <div className={styles.toolbar}>
+        <div><h1>Proposal</h1><p>{project.project.name}{project.project.siteName ? ` · ${project.project.siteName}` : ""}</p></div>
+        <div className={styles.toolbarActions}>
+          <span className={styles.saveState} data-dirty={dirty}>{dirty ? "Unsaved changes" : proposal.updatedAt ? `Saved ${new Date(proposal.updatedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : "Not saved yet"}</span>
+          <button type="button" className="action-button secondary" onClick={() => void refreshPrices()} disabled={saving || refreshing}>{refreshing ? "Refreshing…" : "Refresh prices"}</button>
+          <button type="button" className="action-button secondary" onClick={printProposal}>Print / Save as PDF</button>
+          <button type="button" className="action-button" onClick={() => void save()} disabled={saving || !dirty}>{saving ? "Saving…" : "Save proposal"}</button>
+        </div>
+      </div>
+      {error && <div className="error-banner" role="alert">{error}</div>}
+      {message && <p role="status" className={styles.saveState}>{message}</p>}
+    </div>
+
+    <div className={styles.page}>
+      <div className={`${styles.editor} ${styles.noPrint}`}>
+        {pricing.unpriced > 0 && <div className={styles.notice}>{pricing.unpriced} {pricing.unpriced === 1 ? "line has" : "lines have"} no price yet and {pricing.unpriced === 1 ? "shows" : "show"} “—”. Add {pricing.unpriced === 1 ? "it" : "them"} to the <Link href="/price-book">price book</Link> by model, or set a takeoff device for generic icons, then click Refresh prices.</div>}
+        {proposal.includeLabor && priceBook.settings.laborRate == null && <div className={styles.notice}>No labor rate is set, so installation labor is $0. Set it on the <Link href="/price-book">price book</Link> page.</div>}
+        {!meta.companyLogoUrl && <div className={styles.notice}>No company logo uploaded yet. Upload one in your workspace settings and it will appear on every proposal.</div>}
+
+        <section className={styles.card}>
+          <h2>Proposal details</h2>
+          <div className={styles.fields}>
+            <Field label="Proposal title" full><input value={proposal.title} maxLength={120} onChange={event => update("title", event.target.value)} /></Field>
+            <Field label="Proposal number"><input value={proposal.number} maxLength={40} onChange={event => update("number", event.target.value)} /></Field>
+            <Field label="Date"><input type="date" value={proposal.date} onChange={event => update("date", event.target.value)} /></Field>
+            <Field label="Valid for (days)"><input type="number" min={1} max={365} value={proposal.validDays} onChange={event => update("validDays", Math.max(1, Math.min(365, Math.round(Number(event.target.value) || 1))))} /></Field>
+          </div>
+        </section>
+
+        <section className={styles.card}>
+          <h2>Client &amp; site</h2>
+          <div className={styles.fields}>
+            <Field label="Client company" full><input value={proposal.clientName} maxLength={120} onChange={event => update("clientName", event.target.value)} /></Field>
+            <Field label="Contact name & title" full><input value={proposal.clientContact} maxLength={120} onChange={event => update("clientContact", event.target.value)} /></Field>
+            <Field label="Email"><input type="email" value={proposal.clientEmail} maxLength={120} onChange={event => update("clientEmail", event.target.value)} /></Field>
+            <Field label="Phone"><input value={proposal.clientPhone} maxLength={40} onChange={event => update("clientPhone", event.target.value)} /></Field>
+            <Field label="Client mailing address" full><textarea rows={2} style={{ minHeight: 56 }} value={proposal.clientAddress} maxLength={240} onChange={event => update("clientAddress", event.target.value)} /></Field>
+            <Field label="Site name"><input value={proposal.siteName} maxLength={120} onChange={event => update("siteName", event.target.value)} /></Field>
+            <Field label="Site address"><input value={proposal.siteAddress} maxLength={240} onChange={event => update("siteAddress", event.target.value)} /></Field>
+          </div>
+        </section>
+
+        <section className={styles.card}>
+          <h2>Pricing</h2>
+          <div className={styles.fields}>
+            <Field label="Pricing style" full><select value={proposal.pricingStyle} onChange={event => update("pricingStyle", event.target.value as Proposal["pricingStyle"])}>{PRICING_STYLES.map(style => <option key={style} value={style}>{PRICING_STYLE_LABELS[style]}</option>)}</select></Field>
+            <label className={`${styles.check} ${styles.full}`}><input type="checkbox" checked={proposal.showModels} onChange={event => update("showModels", event.target.checked)} />Show manufacturer &amp; model numbers</label>
+            <label className={`${styles.check} ${styles.full}`}><input type="checkbox" checked={proposal.includeLabor} onChange={event => update("includeLabor", event.target.checked)} />Include installation labor ({priceBook.settings.laborRate == null ? "no rate set" : `$${priceBook.settings.laborRate}/hr`})</label>
+            <Field label="Sales tax on materials (%)"><input type="number" min={0} max={100} step="0.001" value={proposal.taxPercent ?? ""} onChange={event => update("taxPercent", numberOrNull(event.target.value))} /></Field>
+            <Field label="Deposit (%)"><input type="number" min={0} max={100} step="1" value={proposal.depositPercent ?? ""} onChange={event => update("depositPercent", numberOrNull(event.target.value))} /></Field>
+          </div>
+          <div style={{ marginTop: 12 }}>
+            <div className={styles.field} style={{ marginBottom: 6 }}>Additional lines (permits, lift rental, discounts as negative amounts)</div>
+            {adjustments.map((item, index) => <div className={styles.adjustRow} key={index}>
+              <input aria-label="Description" placeholder="Description" value={item.label} maxLength={120} onChange={event => setAdjustment(index, { label: event.target.value })} />
+              <input aria-label="Amount" type="number" step="0.01" placeholder="Amount" value={Number.isFinite(item.amount) ? item.amount : ""} onChange={event => setAdjustment(index, { amount: finiteOrZero(event.target.value) })} />
+              <button type="button" className={styles.linkButton} onClick={() => update("adjustments", adjustments.filter((_, position) => position !== index))}>Remove</button>
+            </div>)}
+            {adjustments.length < 12 && <button type="button" className={styles.linkButton} onClick={() => update("adjustments", [...adjustments, { label: "", amount: 0 }])}>＋ Add a line</button>}
+            <p className={styles.hint}>Line prices come from your price book and update automatically when the takeoff changes. Lines without a description are not saved.</p>
+          </div>
+        </section>
+
+        <section className={styles.card}>
+          <h2>Proposal text</h2>
+          <p className={styles.hint} style={{ marginTop: 0 }}>Start a line with “- ” to make a bullet point.</p>
+          <div className={styles.fields}>
+            <Field label="Introduction" full><textarea value={proposal.intro} onChange={event => update("intro", event.target.value)} /></Field>
+            <Field label="Scope of work" full><textarea style={{ minHeight: 150 }} value={proposal.scope} onChange={event => update("scope", event.target.value)} /></Field>
+            <div className={styles.full}><button type="button" className={styles.linkButton} onClick={() => { if (window.confirm("Replace the scope of work with a summary built from the current takeoff?")) update("scope", defaultScope(estimate)); }}>Rebuild scope from takeoff</button></div>
+            <Field label="Exclusions" full><textarea style={{ minHeight: 150 }} value={proposal.exclusions} onChange={event => update("exclusions", event.target.value)} /></Field>
+            <Field label="Terms & conditions" full hint="Have your standard terms reviewed by your own attorney before relying on them."><textarea style={{ minHeight: 150 }} value={proposal.terms} onChange={event => update("terms", event.target.value)} /></Field>
+            <Field label="Signer name"><input value={proposal.signerName} maxLength={120} onChange={event => update("signerName", event.target.value)} /></Field>
+            <Field label="Signer title"><input value={proposal.signerTitle} maxLength={120} onChange={event => update("signerTitle", event.target.value)} /></Field>
+            <div className={styles.full}><button type="button" className={styles.linkButton} onClick={applyCompanyDefaults}>Use company defaults for exclusions, terms &amp; signer</button></div>
+          </div>
+        </section>
+
+        <section className={styles.card}>
+          <details>
+            <summary>Company proposal settings</summary>
+            <p className={styles.hint}>Your letterhead and the defaults for new proposals. {meta.canManageSettings ? "Changes here apply to every proposal in the workspace." : "Only workspace owners and admins can change these."}</p>
+            <fieldset disabled={!meta.canManageSettings || savingSettings} style={{ border: 0, padding: 0, margin: "10px 0 0" }}>
+              <div className={styles.fields}>
+                <Field label="Company name" full><input value={settings.companyName} maxLength={120} onChange={event => updateSettings("companyName", event.target.value)} /></Field>
+                <Field label="Address" full><textarea rows={2} style={{ minHeight: 56 }} value={settings.address} maxLength={240} onChange={event => updateSettings("address", event.target.value)} /></Field>
+                <Field label="Phone"><input value={settings.phone} maxLength={40} onChange={event => updateSettings("phone", event.target.value)} /></Field>
+                <Field label="Email"><input type="email" value={settings.email} maxLength={120} onChange={event => updateSettings("email", event.target.value)} /></Field>
+                <Field label="Website"><input value={settings.website} maxLength={120} onChange={event => updateSettings("website", event.target.value)} /></Field>
+                <Field label="Brand color"><input type="color" value={settings.accentColor} onChange={event => updateSettings("accentColor", event.target.value)} /></Field>
+                <Field label="License numbers" full><input value={settings.license} maxLength={240} placeholder="e.g. IL PERC Agency Lic. #127.000000" onChange={event => updateSettings("license", event.target.value)} /></Field>
+                <Field label="Default introduction" full hint="Leave blank for the standard introduction. You can use {client}, {site}, {project}, and {company}."><textarea value={settings.intro} onChange={event => updateSettings("intro", event.target.value)} /></Field>
+                <Field label="Default exclusions" full><textarea value={settings.exclusions} onChange={event => updateSettings("exclusions", event.target.value)} /></Field>
+                <Field label="Default terms" full><textarea value={settings.terms} onChange={event => updateSettings("terms", event.target.value)} /></Field>
+                <Field label="Default valid days"><input type="number" min={1} max={365} value={settings.validDays} onChange={event => updateSettings("validDays", Math.max(1, Math.min(365, Math.round(Number(event.target.value) || 1))))} /></Field>
+                <Field label="Default deposit (%)"><input type="number" min={0} max={100} value={settings.depositPercent ?? ""} onChange={event => updateSettings("depositPercent", numberOrNull(event.target.value))} /></Field>
+                <Field label="Default sales tax (%)"><input type="number" min={0} max={100} step="0.001" value={settings.taxPercent ?? ""} onChange={event => updateSettings("taxPercent", numberOrNull(event.target.value))} /></Field>
+                <Field label="Default signer name"><input value={settings.signerName} maxLength={120} onChange={event => updateSettings("signerName", event.target.value)} /></Field>
+                <Field label="Default signer title" full><input value={settings.signerTitle} maxLength={120} onChange={event => updateSettings("signerTitle", event.target.value)} /></Field>
+              </div>
+            </fieldset>
+            {meta.canManageSettings && <div style={{ marginTop: 12 }}><button type="button" className="action-button" disabled={!settingsDirty || savingSettings} onClick={() => void saveSettings()}>{savingSettings ? "Saving…" : "Save company settings"}</button></div>}
+          </details>
+        </section>
+      </div>
+
+      <div className={styles.previewPane}>
+        <ProposalDocument proposal={proposal} settings={settings} pricing={pricing} logoUrl={meta.companyLogoUrl} />
+      </div>
+    </div>
+  </div>;
+}
