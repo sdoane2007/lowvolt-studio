@@ -1,1 +1,178 @@
-{}
+{
+  "avigilon-alta-a5-bullet": {
+    "photo": "/device-models/expanded-avigilon-alta-a5-bullet.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/_1200x630_crop_center-center_82_none/AltaA5_Bullet_Opengraph.jpg?mtime=1760034052"
+  },
+  "avigilon-alta-ac-mer-cont-mp1501": {
+    "photo": "/device-models/expanded-avigilon-alta-ac-mer-cont-mp1501.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/MercuryControllers_OpenGraph.jpg?mtime=1732635856"
+  },
+  "avigilon-alta-ac-mer-cont-mp1502": {
+    "photo": "/device-models/expanded-avigilon-alta-ac-mer-cont-mp1501.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/MercuryControllers_OpenGraph.jpg?mtime=1732635856"
+  },
+  "avigilon-alta-ac-mer-cont-mp2500": {
+    "photo": "/device-models/expanded-avigilon-alta-ac-mer-cont-mp1501.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/MercuryControllers_OpenGraph.jpg?mtime=1732635856"
+  },
+  "avigilon-alta-h5a-multisensor": {
+    "photo": "/device-models/expanded-avigilon-alta-h5a-multisensor.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/Avigilon_H5A_Multisensor_OpenGraph.jpg?mtime=1724353484"
+  },
+  "avigilon-alta-h6-mini-dome": {
+    "photo": "/device-models/expanded-avigilon-alta-h6-mini-dome.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/Avigilon_OpenGraph_H6_Minidome.jpg?mtime=1750698014"
+  },
+  "avigilon-alta-h6a-bullet": {
+    "photo": "/device-models/expanded-avigilon-alta-h6a-bullet.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/H6A_Bullet_OpenGraph_1200x630.jpg?mtime=1695676555"
+  },
+  "avigilon-alta-h6a-dome": {
+    "photo": "/device-models/expanded-avigilon-alta-h6a-dome.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/H6A_Dome_Opengraph_1200x630_2026-03-06-161713_zxmo.jpg?mtime=1772813836"
+  },
+  "avigilon-alta-intercom-touch": {
+    "photo": "/device-models/expanded-avigilon-alta-intercom-touch.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/IntercomTouch_opengraph.jpg?mtime=1776462949"
+  },
+  "avigilon-alta-op-16em": {
+    "photo": "/device-models/expanded-avigilon-alta-op-16em.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/_1200x630_crop_center-center_82_none/Secure-Elevator-Board-for-Access-Control-Expansion_OG.jpg?mtime=1683341756"
+  },
+  "avigilon-alta-op-cr-acc": {
+    "photo": "/device-models/expanded-avigilon-alta-op-cr-acc.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/_1200x630_crop_center-center_82_none/Core-Access-Control-Panel-Board_avo-opengraph-img-1200x630.jpg?mtime=1721419126"
+  },
+  "avigilon-alta-op-cr-sdc": {
+    "photo": "/device-models/expanded-avigilon-alta-op-cr-sdc.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/_1200x630_crop_center-center_82_none/Single-Door-Controller_OG.jpg?mtime=1683347939"
+  },
+  "avigilon-alta-op-cr-sdc-2door": {
+    "photo": "/device-models/expanded-avigilon-alta-op-cr-sdc.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/_1200x630_crop_center-center_82_none/Single-Door-Controller_OG.jpg?mtime=1683347939"
+  },
+  "avigilon-alta-op-ex-32s": {
+    "photo": "/device-models/expanded-avigilon-alta-op-ex-32s.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/32-Port-Board_OpenGraph.jpg?mtime=1749796583"
+  },
+  "avigilon-alta-op-ex-4e": {
+    "photo": "/device-models/expanded-avigilon-alta-op-ex-4e.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/_1200x630_crop_center-center_82_none/4-Port-Expansion-Board-for-Access-Control-Panel_OG.jpg?mtime=1683339644"
+  },
+  "avigilon-alta-op-ex-8e": {
+    "photo": "/device-models/expanded-avigilon-alta-op-ex-8e.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/_1200x630_crop_center-center_82_none/8-Port-Expansion-Board-for-Access-Control-Panel_OG.jpg?mtime=1683340393"
+  },
+  "avigilon-alta-op-r2x-mull": {
+    "photo": "/device-models/expanded-avigilon-alta-op-r2x-mull.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/_1200x630_crop_center-center_82_none/Mullion-Smart-Reader_OG.jpg?mtime=1683346637"
+  },
+  "avigilon-alta-op-r2x-stnd": {
+    "photo": "/device-models/expanded-avigilon-alta-op-r2x-stnd.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/_1200x630_crop_center-center_82_none/Standard-Smart-Reader_OG.jpg?mtime=1683396265"
+  },
+  "avigilon-alta-op-rkp-mull": {
+    "photo": "/device-models/expanded-avigilon-alta-op-rkp-mull.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/_1200x630_crop_center-center_82_none/Mullion-Smart-Keypad-Reader_OG.jpg?mtime=1683343827"
+  },
+  "avigilon-alta-op-rkp-stnd": {
+    "photo": "/device-models/expanded-avigilon-alta-op-rkp-stnd.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/_1200x630_crop_center-center_82_none/Standard-Smart-Keypad-Reader_OG.jpg?mtime=1683345316"
+  },
+  "avigilon-alta-op-vid-pro-int": {
+    "photo": "/device-models/expanded-avigilon-alta-op-vid-pro-int.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/Video-Intercom-Reader-Pro_OG.jpg?mtime=1692140712"
+  },
+  "avigilon-alta-op-vid-pro-rdr": {
+    "photo": "/device-models/expanded-avigilon-alta-op-vid-pro-rdr.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/Video-Reader-Pro_OG.jpg?mtime=1731605247"
+  },
+  "avigilon-alta-smart-hub-4-door": {
+    "photo": "/device-models/expanded-avigilon-alta-smart-hub-4-door.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/12_24V-4-door-access-control-panel-avo-opengraph-img-1200x630.jpg?mtime=1721415251"
+  },
+  "avigilon-alta-smart-hub-8-door": {
+    "photo": "/device-models/expanded-avigilon-alta-smart-hub-8-door.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/12_24V-8-door-access-control-panel-avo-opengraph-img-1200x630.jpg?mtime=1721416958"
+  },
+  "avigilon-alta-smart-hub-elevator": {
+    "photo": "/device-models/expanded-avigilon-alta-smart-hub-elevator.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/_1200x630_crop_center-center_82_none/24V-Elevator-Access-Control-Panel_avo-opengraph-img-1200x630.jpg?mtime=1721418923"
+  },
+  "avigilon-alta-smart-hub-large-16-door": {
+    "photo": "/device-models/expanded-avigilon-alta-smart-hub-large-16-door.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/12_24V-large-16-door-access-control-panel-avo-opengraph-img-1200x630.jpg?mtime=1721419499"
+  },
+  "avigilon-alta-smart-hub-large-8-door": {
+    "photo": "/device-models/expanded-avigilon-alta-smart-hub-large-8-door.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/12_24V-8-door-access-control-panel-avo-opengraph-img-1200x630_2024-07-19-200206_xxdm.jpg?mtime=1721419331"
+  },
+  "avigilon-unity-h5a-multisensor": {
+    "photo": "/device-models/expanded-avigilon-alta-h5a-multisensor.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/Avigilon_H5A_Multisensor_OpenGraph.jpg?mtime=1724353484"
+  },
+  "avigilon-unity-h6-mini-dome": {
+    "photo": "/device-models/expanded-avigilon-alta-h6-mini-dome.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/Avigilon_OpenGraph_H6_Minidome.jpg?mtime=1750698014"
+  },
+  "avigilon-unity-h6a-bullet": {
+    "photo": "/device-models/expanded-avigilon-alta-h6a-bullet.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/H6A_Bullet_OpenGraph_1200x630.jpg?mtime=1695676555"
+  },
+  "avigilon-unity-h6a-dome": {
+    "photo": "/device-models/expanded-avigilon-alta-h6a-dome.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/H6A_Dome_Opengraph_1200x630_2026-03-06-161713_zxmo.jpg?mtime=1772813836"
+  },
+  "avigilon-unity-mercury-mp": {
+    "photo": "/device-models/expanded-avigilon-alta-ac-mer-cont-mp1501.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/MercuryControllers_OpenGraph.jpg?mtime=1732635856"
+  },
+  "brivo-b-acs6100l-e": {
+    "photo": "/device-models/expanded-brivo-b-acs6100l-e.jpg",
+    "imageSource": "https://www.alibisecurity.com/pub/media/catalog/product/cache/d922e1183b6a7b3906d400284f01db26/b/-/b-acs6100l-exp-web.jpg"
+  },
+  "brivo-b-bskf-b": {
+    "photo": "/device-models/expanded-brivo-b-bskf-b.png",
+    "imageSource": "https://www.alibisecurity.com/pub/media/catalog/product/cache/d922e1183b6a7b3906d400284f01db26/b/-/b-bspkf-b-web_1.png"
+  },
+  "mercury-mp1501": {
+    "photo": "/device-models/expanded-avigilon-alta-ac-mer-cont-mp1501.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/MercuryControllers_OpenGraph.jpg?mtime=1732635856"
+  },
+  "mercury-mp1502": {
+    "photo": "/device-models/expanded-avigilon-alta-ac-mer-cont-mp1501.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/MercuryControllers_OpenGraph.jpg?mtime=1732635856"
+  },
+  "mercury-mp2500": {
+    "photo": "/device-models/expanded-avigilon-alta-ac-mer-cont-mp1501.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/MercuryControllers_OpenGraph.jpg?mtime=1732635856"
+  },
+  "verkada-ac62": {
+    "photo": "/device-models/expanded-verkada-ac62.jpg",
+    "imageSource": "https://cdn.verkada.com/c_fill,w_1200,h_630/v1667602607/uploads/meta/meta-ac62"
+  },
+  "verkada-ax11": {
+    "photo": "/device-models/expanded-verkada-ax11.jpg",
+    "imageSource": "https://cdn.verkada.com/c_fill,w_1200,h_630/v1641943398/uploads/meta/meta-ax11"
+  },
+  "verkada-cd63": {
+    "photo": "/device-models/expanded-verkada-cd63.png",
+    "imageSource": "https://cdn.verkada.com/c_fill,w_1200,h_630/v1740684414/guides/meta/guides_images_meta_cd63"
+  },
+  "verkada-cd63-e": {
+    "photo": "/device-models/expanded-verkada-cd63-e.png",
+    "imageSource": "https://cdn.verkada.com/c_fill,w_1200,h_630/v1740684415/guides/meta/guides_images_meta_cd63e"
+  },
+  "verkada-cf83-e": {
+    "photo": "/device-models/expanded-verkada-cf83-e.png",
+    "imageSource": "https://cdn.verkada.com/c_fill,w_1200,h_630/v1741037113/guides/meta/guides_images_meta_cf83-e"
+  },
+  "verkada-cp52-e": {
+    "photo": "/device-models/expanded-verkada-cp52-e.png",
+    "imageSource": "https://cdn.verkada.com/c_fill,w_1200,h_630/v1741041870/guides/meta/guides_images_meta_cp52-cp62"
+  },
+  "verkada-cp63-e": {
+    "photo": "/device-models/expanded-verkada-cp52-e.png",
+    "imageSource": "https://cdn.verkada.com/c_fill,w_1200,h_630/v1741041870/guides/meta/guides_images_meta_cp52-cp62"
+  }
+}
