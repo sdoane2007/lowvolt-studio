@@ -13,6 +13,7 @@ export type PriceBookItem = {
   unitCost: number | null;
   unitSell: number | null;
   laborHours: number | null;
+  /** Job names this part prices, separated by ";": generic device names (Fixed Dome) and/or job model names (Signo 20). */
   takeoffDevice: string;
   notes: string;
   active: boolean;
@@ -26,6 +27,22 @@ export const PRICE_BOOK_CATEGORIES = ["Access", "Video", "Intrusion", "Fire Alar
 
 const text = (value: unknown, max: number) => typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, max) : typeof value === "number" && Number.isFinite(value) ? String(value).slice(0, max) : "";
 const normalized = (value: string) => value.toLocaleLowerCase().replace(/[^a-z0-9]+/g, "");
+
+/** Splits a takeoff field into its entries ("Fixed Dome; Signo 20" → two entries). */
+export function takeoffEntries(value: string) {
+  const seen = new Set<string>();
+  return value.split(";").map(entry => entry.trim()).filter(entry => {
+    const key = normalized(entry);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** Adds one job name to a takeoff field without duplicating it. */
+export function addTakeoffEntry(value: string, entry: string) {
+  return takeoffEntries(`${value};${entry}`).join("; ");
+}
 
 /** Parses money or hour values such as "$1,250.50" and rejects negatives and non-numbers. */
 export function parseAmount(value: unknown, max = 10_000_000): number | null {
@@ -48,7 +65,7 @@ export function cleanPriceBookItem(raw: Record<string, unknown>): PriceBookItemI
     unitCost: parseAmount(raw.unitCost),
     unitSell: parseAmount(raw.unitSell),
     laborHours: parseAmount(raw.laborHours, 10_000),
-    takeoffDevice: text(raw.takeoffDevice, 120),
+    takeoffDevice: takeoffEntries(text(raw.takeoffDevice, 1000)).join("; "),
     notes: text(raw.notes, 1000),
     active: raw.active !== false && raw.active !== "false" && raw.active !== 0,
   };
@@ -81,7 +98,7 @@ export function itemIdentity(item: Pick<PriceBookItemInput, "partNumber" | "manu
 export function parseCsv(source: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [], field = "", quoted = false;
-  const input = source.replace(/^﻿/, "");
+  const input = source.replace(/^\uFEFF/, "");
   for (let index = 0; index < input.length; index++) {
     const char = input[index];
     if (quoted) {
@@ -117,7 +134,7 @@ export const IMPORT_FIELDS: { field: Field; label: string; aliases: string[] }[]
   { field: "unitCost", label: "Unit Cost", aliases: ["unit cost", "cost", "our cost", "dealer cost", "net cost", "purchase cost", "buy price"] },
   { field: "unitSell", label: "Unit Sell", aliases: ["unit sell", "sell", "sell price", "unit price", "price", "msrp", "list price", "retail", "sales price"] },
   { field: "laborHours", label: "Labor Hours", aliases: ["labor hours", "labor", "hours", "install hours", "labor hrs", "hrs", "install time", "labor units"] },
-  { field: "takeoffDevice", label: "Takeoff Device", aliases: ["takeoff device", "takeoff", "device", "device type"] },
+  { field: "takeoffDevice", label: "Takeoff Device", aliases: ["takeoff device", "takeoff", "device", "device type", "also matches", "match aliases", "aliases"] },
   { field: "notes", label: "Notes", aliases: ["notes", "note", "comments", "comment", "long description"] },
 ];
 
@@ -158,41 +175,118 @@ export function exportPriceBookCsv(items: PriceBookItem[]) {
   return toCsv([EXPORT_HEADERS, ...items.map(item => [...IMPORT_FIELDS.map(({ field }) => item[field] ?? ""), item.active ? "true" : "false"])]);
 }
 
-// ---------- Estimates ----------
+// ---------- Matching ----------
 
-type PartRow = { key: string; system: string; device: string; manufacturer: string; model: string; count: number };
-export type EstimateLine = PartRow & { item: PriceBookItem | null; unitCost: number | null; unitSell: number | null; laborHours: number | null; extCost: number | null; extSell: number | null; extLabor: number | null };
-export type Estimate = { lines: EstimateLine[]; materialCost: number; materialSell: number; laborHours: number; laborSell: number; total: number; unpriced: number };
+type PartRow = { key: string; system: string; device: string; manufacturer: string; model: string; count: number; deviceNames?: string[] };
+type MatchRow = Pick<PartRow, "device" | "manufacturer" | "model" | "deviceNames">;
+/** How a takeoff row found its price: a job name saved on the part, the exact model or part number, a part number inside a longer model name, or a generic device name. */
+export type MatchKind = "linked" | "model" | "partial" | "device";
+export type ItemMatch = { item: PriceBookItem | null; matchedBy: MatchKind | null; ambiguous: boolean };
 
 const NOT_SPECIFIED = "Not specified";
+const NO_MATCH: ItemMatch = { item: null, matchedBy: null, ambiguous: false };
+const AMBIGUOUS: ItemMatch = { item: null, matchedBy: null, ambiguous: true };
+// Ratings and specs ("Cat6", "250V", "4MP", "24-Port") appear in many unrelated parts, so they never count as part numbers.
+const SPEC_WORD = /^(cat\d+[a-z]?|\d{1,3}(mp|mm|in|v|vac|vdc|a|amp|w|awg|port|ports|gang|k|p|x|gb|g|u|ah|hz|db|lbs?|pk|pack)|\d+(ft|m))$/;
 
-/** Finds the price book item for a takeoff row: manufacturer + model, then model or part number, then the generic takeoff device. */
-export function createItemMatcher(items: PriceBookItem[]) {
-  const byMakeModel = new Map<string, PriceBookItem>(), byModel = new Map<string, PriceBookItem | null>(), byDevice = new Map<string, PriceBookItem>();
-  const remember = (map: Map<string, PriceBookItem | null>, key: string, item: PriceBookItem) => { if (!key) return; map.set(key, map.has(key) && map.get(key) !== item ? null : item); };
+/** "Hanwha" matches "Hanwha Vision", "HID" matches "HID Global"; a blank manufacturer matches anything. */
+export function sameManufacturer(a: string, b: string) {
+  const left = normalized(a), right = normalized(b);
+  if (!left || !right || left === right) return true;
+  return Math.min(left.length, right.length) >= 3 && (left.includes(right) || right.includes(left));
+}
+
+/** Pieces of a model string that look like part numbers: "5320-W 15A Duplex" → ["5320w"]; kits give one piece per component. */
+function partTokens(value: string) {
+  return [...new Set(value.split(/[\s+,;&()×]+/).map(normalized).filter(token => token.length >= 4 && /\d/.test(token) && !SPEC_WORD.test(token)))];
+}
+
+const hasPrice = (item: PriceBookItem) => item.unitSell != null || item.unitCost != null;
+/** Among copies of the same part (for example, the same model from two vendors), use a priced one, then the most recently updated. */
+function best(items: PriceBookItem[]) {
+  return [...items].sort((a, b) => Number(hasPrice(b)) - Number(hasPrice(a)) || b.updatedAt - a.updatedAt)[0] ?? null;
+}
+
+/** Picks one item, preferring the row's manufacturer. Different manufacturers with nothing to choose between them are ambiguous. */
+function resolve(candidates: PriceBookItem[], manufacturer: string, matchedBy: MatchKind): ItemMatch {
+  const unique = [...new Set(candidates)];
+  if (!unique.length) return NO_MATCH;
+  const sameMaker = manufacturer ? unique.filter(item => sameManufacturer(item.manufacturer, manufacturer)) : [];
+  // A loose part-number match is only trusted from the same manufacturer.
+  if (matchedBy === "partial" && manufacturer && !sameMaker.length) return NO_MATCH;
+  const pool = sameMaker.length ? sameMaker : unique;
+  const makers = pool.map(item => item.manufacturer).filter(maker => normalized(maker));
+  if (makers.some(maker => !sameManufacturer(maker, makers[0]))) return AMBIGUOUS;
+  return { item: best(pool), matchedBy, ambiguous: false };
+}
+
+function add(map: Map<string, PriceBookItem[]>, key: string, item: PriceBookItem) {
+  if (!key) return;
+  const list = map.get(key);
+  if (list) { if (!list.includes(item)) list.push(item); } else map.set(key, [item]);
+}
+
+/**
+ * Finds the price book item for a takeoff row, in order:
+ * 1. a job model name saved on the part's takeoff field ("linked"),
+ * 2. the exact model or part number,
+ * 3. a part number inside a longer model name ("5320-W 15A Duplex" → 5320-W), same manufacturer only, unless the model is a kit of several priced parts,
+ * 4. a generic device name on the part's takeoff field, trying the custom name, device kind, and device type.
+ */
+export function createMatcher(items: PriceBookItem[]) {
+  const linked = new Map<string, PriceBookItem[]>(), byModel = new Map<string, PriceBookItem[]>(), byToken = new Map<string, PriceBookItem[]>();
   for (const item of items.filter(item => item.active)) {
-    if (item.model) byMakeModel.set(`${normalized(item.manufacturer)}:${normalized(item.model)}`, item);
-    remember(byModel, normalized(item.model), item);
-    if (item.partNumber && normalized(item.partNumber) !== normalized(item.model)) remember(byModel, normalized(item.partNumber), item);
-    if (item.takeoffDevice && !byDevice.has(normalized(item.takeoffDevice))) byDevice.set(normalized(item.takeoffDevice), item);
+    for (const entry of takeoffEntries(item.takeoffDevice)) add(linked, normalized(entry), item);
+    add(byModel, normalized(item.model), item);
+    add(byModel, normalized(item.partNumber), item);
+    for (const token of [...partTokens(item.model), ...partTokens(item.partNumber)]) add(byToken, token, item);
   }
-  return (row: Pick<PartRow, "device" | "manufacturer" | "model">): PriceBookItem | null => {
-    const model = row.model === NOT_SPECIFIED ? "" : normalized(row.model);
-    const manufacturer = row.manufacturer === NOT_SPECIFIED ? "" : normalized(row.manufacturer);
+  return (row: MatchRow): ItemMatch => {
+    const model = row.model === NOT_SPECIFIED ? "" : row.model;
+    const manufacturer = row.manufacturer === NOT_SPECIFIED ? "" : row.manufacturer;
+    let ambiguous = false;
+    const attempt = (result: ItemMatch) => { if (result.ambiguous) ambiguous = true; return result.item ? result : null; };
     if (model) {
-      const exact = byMakeModel.get(`${manufacturer}:${model}`) || byModel.get(model);
-      if (exact) return exact;
+      const key = normalized(model);
+      const found = attempt(resolve(linked.get(key) || [], manufacturer, "linked")) || attempt(resolve(byModel.get(key) || [], manufacturer, "model"));
+      if (found) return found;
+      const hits = partTokens(model).map(token => byToken.get(token) || []).filter(list => list.length);
+      const distinct = new Set(hits.map(list => list.map(item => item.id).sort().join("|")));
+      if (distinct.size === 1) { const partial = attempt(resolve(hits[0], manufacturer, "partial")); if (partial) return partial; }
+      else if (distinct.size > 1) ambiguous = true;
     }
-    return byDevice.get(normalized(row.device)) || null;
+    for (const name of [row.device, ...(row.deviceNames || [])]) {
+      const candidates = linked.get(normalized(name));
+      if (!candidates?.length) continue;
+      const preferred = manufacturer ? candidates.filter(item => sameManufacturer(item.manufacturer, manufacturer)) : [];
+      return { item: best(preferred.length ? preferred : candidates), matchedBy: "device", ambiguous: false };
+    }
+    return ambiguous ? AMBIGUOUS : NO_MATCH;
   };
 }
 
+/** Compatibility wrapper that returns only the matched item. */
+export function createItemMatcher(items: PriceBookItem[]) {
+  const match = createMatcher(items);
+  return (row: MatchRow): PriceBookItem | null => match(row).item;
+}
+
+/** The job name to save on a price book part so this row matches it next time: the model if one was chosen, otherwise the device name. */
+export function linkNameForRow(row: Pick<PartRow, "device" | "model">) {
+  return row.model && row.model !== NOT_SPECIFIED ? row.model : row.device;
+}
+
+// ---------- Estimates ----------
+
+export type EstimateLine = PartRow & { item: PriceBookItem | null; matchedBy: MatchKind | null; ambiguous: boolean; unitCost: number | null; unitSell: number | null; laborHours: number | null; extCost: number | null; extSell: number | null; extLabor: number | null };
+export type Estimate = { lines: EstimateLine[]; materialCost: number; materialSell: number; laborHours: number; laborSell: number; total: number; unpriced: number };
+
 export function buildEstimate(rows: PartRow[], items: PriceBookItem[], settings: PriceBookSettings): Estimate {
-  const match = createItemMatcher(items);
+  const match = createMatcher(items);
   const lines = rows.map(row => {
-    const item = match(row);
+    const { item, matchedBy, ambiguous } = match(row);
     const unitCost = item?.unitCost ?? null, unitSell = item ? effectiveSell(item, settings) : null, laborHours = item?.laborHours ?? null;
-    return { ...row, item, unitCost, unitSell, laborHours, extCost: unitCost == null ? null : roundMoney(unitCost * row.count), extSell: unitSell == null ? null : roundMoney(unitSell * row.count), extLabor: laborHours == null ? null : Math.round(laborHours * row.count * 100) / 100 };
+    return { ...row, item, matchedBy, ambiguous, unitCost, unitSell, laborHours, extCost: unitCost == null ? null : roundMoney(unitCost * row.count), extSell: unitSell == null ? null : roundMoney(unitSell * row.count), extLabor: laborHours == null ? null : Math.round(laborHours * row.count * 100) / 100 };
   });
   const sum = (values: (number | null)[]) => values.reduce<number>((total, value) => total + (value ?? 0), 0);
   const materialCost = roundMoney(sum(lines.map(line => line.extCost)));

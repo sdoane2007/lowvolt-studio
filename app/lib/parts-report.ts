@@ -1,6 +1,7 @@
 import { deviceQuantity } from "./device-quantity.ts";
 export type ReportGrouping = "parts" | "location" | "door" | "print";
-export type ReportRow = { key: string; group: string; groupKey: string; system: string; deviceType: string; device: string; manufacturer: string; model: string; count: number; sheets: { id: string; name: string; labels: string[] }[] };
+/** deviceNames holds every name the part goes by (custom name, device kind, device type) so the price book can match any of them. */
+export type ReportRow = { key: string; group: string; groupKey: string; system: string; deviceType: string; device: string; deviceNames: string[]; manufacturer: string; model: string; count: number; sheets: { id: string; name: string; labels: string[] }[] };
 type Print = { id: string; name: string; mimeType: string; layoutJson?: string | null };
 type CatalogType = { id: string; name: string; system: string; subtypes: { id: string; name: string; manufacturer?: string; model?: string }[] };
 const text = (value: unknown, max = 160) => typeof value === "string" ? value.trim().replace(/\s+/g," ").slice(0,max) : "";
@@ -12,6 +13,7 @@ const dataWallPlates: Record<string, string> = {
 const normalized = (value: string) => value.toLocaleLowerCase();
 const pageOf = (value: unknown) => typeof value === "number" && Number.isInteger(value) && value > 0 ? value : 1;
 const compare = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+const uniqueNames = (names: (string | undefined)[]) => [...new Set(names.map(name => text(name)).filter(Boolean))];
 export function buildDeviceReport(prints: Print[], grouping: ReportGrouping, types: CatalogType[], systems: readonly { id: string; name: string }[]): ReportRow[] {
   const rows = new Map<string, ReportRow>();
   const catalog = new Map(types.flatMap(type => type.subtypes.map(subtype => [subtype.id, {type,subtype}] as const)));
@@ -46,7 +48,8 @@ export function buildDeviceReport(prints: Print[], grouping: ReportGrouping, typ
       const partKey = specified ? [system,normalized(manufacturer),normalized(model)] : [system,text(placement.typeId),text(placement.subtypeId),normalized(device),normalized(manufacturer),normalized(model)];
       const key = JSON.stringify([groupKey,...partKey]);
       let row = rows.get(key);
-      if (!row) { row = {key,group,groupKey,system,deviceType,device,manufacturer,model,count:0,sheets:[]}; rows.set(key,row); }
+      if (!row) { row = {key,group,groupKey,system,deviceType,device,deviceNames:[],manufacturer,model,count:0,sheets:[]}; rows.set(key,row); }
+      row.deviceNames = uniqueNames([...row.deviceNames, text(placement.customName), match?.subtype.name, deviceType]);
       const quantity = deviceQuantity(placement);
       row.count += quantity;
       let sheet = row.sheets.find(sheet => sheet.id === print.id);
@@ -60,7 +63,7 @@ export function buildDeviceReport(prints: Print[], grouping: ReportGrouping, typ
         const plateKey = JSON.stringify([groupKey, "automatic-data-wall-plate", text(placement.subtypeId)]);
         let plate = rows.get(plateKey);
         if (!plate) {
-          plate = { key: plateKey, group, groupKey, system, deviceType: "Wall Plate", device: plateName, manufacturer: "Not specified", model: "Not specified", count: 0, sheets: [] };
+          plate = { key: plateKey, group, groupKey, system, deviceType: "Wall Plate", device: plateName, deviceNames: [plateName, "Wall Plate"], manufacturer: "Not specified", model: "Not specified", count: 0, sheets: [] };
           rows.set(plateKey, plate);
         }
         plate.count += quantity;
