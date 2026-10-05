@@ -119,9 +119,17 @@
     "photo": "/device-models/expanded-avigilon-alta-smart-hub-large-8-door.jpg",
     "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/12_24V-8-door-access-control-panel-avo-opengraph-img-1200x630_2024-07-19-200206_xxdm.jpg?mtime=1721419331"
   },
+  "avigilon-unity-h5a-ir-ptz": {
+    "photo": "/device-models/expanded-avigilon-unity-h5a-ir-ptz.jpg",
+    "imageSource": "https://www.avigilon.com/fs/documents/_1200x630_crop_center-center_82_none/H5A_IR_PTZ_Highway_Blurred.jpg?mtime=1681163669"
+  },
   "avigilon-unity-h5a-multisensor": {
     "photo": "/device-models/expanded-avigilon-alta-h5a-multisensor.jpg",
     "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/Avigilon_H5A_Multisensor_OpenGraph.jpg?mtime=1724353484"
+  },
+  "avigilon-unity-h5a-ptz": {
+    "photo": "/device-models/expanded-avigilon-unity-h5a-ptz.jpg",
+    "imageSource": "https://www.avigilon.com/fs/documents/_1200x630_crop_center-center_82_none/Avigilon_H5A-PTZ-Camera_Website-Banner-cropped.jpg?mtime=1681163670"
   },
   "avigilon-unity-h5m": {
     "photo": "/device-models/expanded-avigilon-unity-h5m.webp",
@@ -138,6 +146,10 @@
   "avigilon-unity-h6a-dome": {
     "photo": "/device-models/expanded-avigilon-alta-h6a-dome.jpg",
     "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/H6A_Dome_Opengraph_1200x630_2026-03-06-161713_zxmo.jpg?mtime=1772813836"
+  },
+  "avigilon-unity-h6a-dual-head": {
+    "photo": "/device-models/expanded-avigilon-unity-h6a-dual-head.jpg",
+    "imageSource": "https://www.avigilon.com/fs/images/Opengraph-images/_1200x630_crop_center-center_82_none/Opengraph-h6adualhead.jpg?mtime=1763761113"
   },
   "avigilon-unity-h6a-ptz": {
     "photo": "/device-models/expanded-avigilon-alta-h6a-ptz.webp",
