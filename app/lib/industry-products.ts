@@ -1,4 +1,5 @@
 // Product identity and manufacturer photo provenance. Images are bundled locally.
+import { extendedIndustryProducts } from "./industry-products-extended";
 export type IndustryProduct = { id: string; manufacturer: string; model: string; baseSubtype: string; source: string; imageSource?: string; photo?: string; disableFov?: boolean };
 export const industryProducts: IndustryProduct[] = [
   {
@@ -692,5 +693,7 @@ export const industryProducts: IndustryProduct[] = [
     "source": "https://3xlogic.com/product/vigil-2u-series-linux-nvr-solution/",
     "imageSource": "https://3xlogic.com/wp-content/uploads/2026/02/NVR_2U_PDP.jpg-2.webp",
     "photo": "/device-models/expanded-3xlogic-nvr-2u-96ch-linux.jpg"
-  }
+  },
+  // Photo-less additions (Avigilon Alta, Verkada, Mercury MP) live in industry-products-extended.ts
+  ...extendedIndustryProducts,
 ];
