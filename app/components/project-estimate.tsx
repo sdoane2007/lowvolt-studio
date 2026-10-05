@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { buildEstimate, marginPercent, type PriceBookItem, type PriceBookSettings } from "@/app/lib/price-book";
 import type { ReportRow } from "@/app/lib/parts-report";
 
@@ -10,6 +11,8 @@ const money = (value: number | null) => value == null ? "—" : value.toLocaleSt
 export function ProjectEstimate({ organizationId, rows, refreshKey }: { organizationId: string; rows: ReportRow[]; refreshKey: number }) {
   const [priceBook, setPriceBook] = useState<{ items: PriceBookItem[]; settings: PriceBookSettings } | null>(null);
   const [error, setError] = useState("");
+  // Rendered on /projects/{id}; the proposal lives at /projects/{id}/proposal.
+  const proposalHref = `${(usePathname() || "").replace(/\/+$/, "")}/proposal`;
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -26,7 +29,7 @@ export function ProjectEstimate({ organizationId, rows, refreshKey }: { organiza
   const margin = estimate ? marginPercent(estimate.materialCost, estimate.materialSell) : null;
 
   return <section className="panel report-panel project-estimate">
-    <div className="panel-head"><div><h2>Takeoff estimate</h2><p>Parts from this project priced from your <Link href="/price-book">price book</Link>. Labor uses each part&apos;s install hours × the workspace labor rate. Visible to office users only.</p></div>{estimate && <strong>{money(estimate.total)}</strong>}</div>
+    <div className="panel-head"><div><h2>Takeoff estimate</h2><p>Parts from this project priced from your <Link href="/price-book">price book</Link>. Labor uses each part&apos;s install hours × the workspace labor rate. Visible to office users only.</p></div><div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>{estimate && <strong>{money(estimate.total)}</strong>}<Link className="action-button" href={proposalHref}>Create proposal →</Link></div></div>
     {error ? <div className="error-banner" style={{ margin: 16 }}>{error}</div> : !estimate ? <div className="loading-line" /> : <>
       <div className="report-summary estimate-summary">
         <div><span>Material cost</span><strong>{money(estimate.materialCost)}</strong></div>
