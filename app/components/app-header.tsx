@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { ProductUser } from "../lib/firebase-auth";
 import { InstallAppButton } from "./install-app-button";
 
-export function AppHeader({ user, active = "projects" }: { user: ProductUser; active?: "projects" | "price-book" | "team" }) {
+export function AppHeader({ user, active = "projects" }: { user: ProductUser; active?: "projects" | "customers" | "price-book" | "team" }) {
   const initials = user.displayName
     .split(/\s+/)
     .slice(0, 2)
@@ -19,6 +19,7 @@ export function AppHeader({ user, active = "projects" }: { user: ProductUser; ac
       </Link>
       <nav className="app-topnav" aria-label="Application">
         <Link className={active === "projects" ? "active" : ""} href="/dashboard">Projects</Link>
+        <Link className={active === "customers" ? "active" : ""} href="/customers">Customers</Link>
         <Link className={active === "price-book" ? "active" : ""} href="/price-book">Price book</Link>
         <Link className={active === "team" ? "active" : ""} href="/team">Company &amp; users</Link>
       </nav>
