@@ -3,11 +3,14 @@
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { roleDetails, type ProjectRole } from "../lib/access";
+import { CustomerPicker, customerRequest, type CustomerChoice } from "../components/customer-picker";
 
 type ProjectSummary = {
   id: string;
   organizationId: string | null;
   organizationName: string | null;
+  customerId: string | null;
+  customerName: string;
   name: string;
   siteName: string;
   address: string;
@@ -20,16 +23,19 @@ type ProjectSummary = {
 };
 
 type WorkspaceSummary = { id: string; name: string; slug: string; role: ProjectRole; updatedAt: number; memberCount: number; projectCount: number };
+type CreateRequest = { workspaceId: string; customerId: string };
+const canCreate = (role: ProjectRole) => role === "OWNER" || role === "ADMIN" || role === "DESIGNER";
 
 export function DashboardClient() {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState("all");
+  const [customerFilter, setCustomerFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [projectShelf, setProjectShelf] = useState<"ACTIVE" | "STORED">("ACTIVE");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [showCreate, setShowCreate] = useState(false);
+  const [create, setCreate] = useState<CreateRequest | null>(null);
   const [movingProjectId, setMovingProjectId] = useState("");
 
   const shelfCounts = useMemo(() => projects.reduce((counts, project) => {
@@ -55,18 +61,33 @@ export function DashboardClient() {
   }, []);
 
   useEffect(() => {
-    const task = window.setTimeout(() => void loadProjects(), 0);
+    const task = window.setTimeout(() => {
+      void loadProjects();
+      // "New project" on a customer's page links here with ?new=1&workspace=…&customer=…
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("new") === "1") {
+        setCreate({ workspaceId: params.get("workspace") || "", customerId: params.get("customer") || "" });
+        window.history.replaceState(null, "", window.location.pathname);
+      }
+    }, 0);
     return () => window.clearTimeout(task);
   }, [loadProjects]);
+
+  const customerOptions = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const project of projects) if (project.customerId && (activeWorkspaceId === "all" || project.organizationId === activeWorkspaceId)) names.set(project.customerId, project.customerName);
+    return [...names.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [activeWorkspaceId, projects]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return projects.filter((project) => {
       if (activeWorkspaceId !== "all" && project.organizationId !== activeWorkspaceId) return false;
       if ((project.status === "STORED" ? "STORED" : "ACTIVE") !== projectShelf) return false;
-      return !needle || [project.name, project.siteName, project.address, project.companyName, project.organizationName].join(" ").toLowerCase().includes(needle);
+      if (customerFilter === "none" ? project.customerId : customerFilter !== "all" && project.customerId !== customerFilter) return false;
+      return !needle || [project.name, project.siteName, project.address, project.companyName, project.customerName, project.organizationName].join(" ").toLowerCase().includes(needle);
     });
-  }, [activeWorkspaceId, projectShelf, projects, query]);
+  }, [activeWorkspaceId, customerFilter, projectShelf, projects, query]);
 
   async function moveProject(project: ProjectSummary) {
     const status = project.status === "STORED" ? "ACTIVE" : "STORED";
@@ -83,8 +104,8 @@ export function DashboardClient() {
   return (
     <div className="app-main">
       <div className="page-title-row">
-        <div><p className="page-kicker">Independent company workspaces</p><h1 className="page-title">Your projects</h1><p className="page-subtitle">Each company workspace keeps its users, projects, prints, and permissions separate.</p></div>
-        <div className="page-actions"><Link className="action-button secondary" href="/team">Manage company</Link><button className="action-button" onClick={() => setShowCreate(true)}><b>＋</b> Create new project</button></div>
+        <div><p className="page-kicker">Independent company workspaces</p><h1 className="page-title">Your projects</h1><p className="page-subtitle">Each company workspace keeps its users, customers, projects, prints, and permissions separate.</p></div>
+        <div className="page-actions"><Link className="action-button secondary" href="/customers">Customers</Link><Link className="action-button secondary" href="/team">Manage company</Link><button className="action-button" onClick={() => setCreate({ workspaceId: activeWorkspaceId === "all" ? "" : activeWorkspaceId, customerId: customerFilter !== "all" && customerFilter !== "none" ? customerFilter : "" })}><b>＋</b> Create new project</button></div>
       </div>
 
       {error && <div className="error-banner" role="alert">{error}</div>}
@@ -95,8 +116,9 @@ export function DashboardClient() {
       </nav>
 
       <div className="dashboard-toolbar">
-        <label className="workspace-filter"><span className="sr-only">Filter by company workspace</span><select value={activeWorkspaceId} onChange={(event) => setActiveWorkspaceId(event.target.value)}><option value="all">All company workspaces</option>{workspaces.map((workspace) => <option value={workspace.id} key={workspace.id}>{workspace.name}</option>)}</select></label>
-        <label className="search-box"><span className="sr-only">Search projects</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by project, site, or address…" /></label>
+        <label className="workspace-filter"><span className="sr-only">Filter by company workspace</span><select value={activeWorkspaceId} onChange={(event) => { setActiveWorkspaceId(event.target.value); setCustomerFilter("all"); }}><option value="all">All company workspaces</option>{workspaces.map((workspace) => <option value={workspace.id} key={workspace.id}>{workspace.name}</option>)}</select></label>
+        <label className="workspace-filter"><span className="sr-only">Filter by customer</span><select value={customerFilter} onChange={(event) => setCustomerFilter(event.target.value)}><option value="all">All customers</option>{customerOptions.map(([id, name]) => <option value={id} key={id}>{name}</option>)}<option value="none">No customer</option></select></label>
+        <label className="search-box"><span className="sr-only">Search projects</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by project, customer, site, or address…" /></label>
         <span className="toolbar-meta">{filtered.length} {filtered.length === 1 ? "project" : "projects"}</span>
       </div>
 
@@ -106,14 +128,14 @@ export function DashboardClient() {
             <Link className="project-card-main" href={`/projects/${project.id}`}>
               <div className="project-thumb"><span className="role-chip">{roleDetails[project.role].label}</span>{project.status === "STORED" && <span className="stored-chip">Stored</span>}</div>
               <div className="project-card-body">
-                <span className="project-workspace">{project.organizationName || "Personal workspace"}</span><h3>{project.name}</h3><p className="site">{project.siteName || project.address || "Site details not set"}</p>
+                <span className="project-workspace">{project.customerName || "No customer"}{project.organizationName ? ` · ${project.organizationName}` : ""}</span><h3>{project.name}</h3><p className="site">{project.siteName || project.address || "Site details not set"}</p>
                 <div className="project-stats"><span><b>{project.printCount}</b> prints</span><span><b>{project.memberCount}</b> users</span></div>
               </div>
             </Link>
             <div className="project-card-footer"><span>Updated {relativeDate(project.updatedAt)}</span><div><button type="button" className="project-store-action" disabled={movingProjectId === project.id} onClick={() => void moveProject(project)}>{movingProjectId === project.id ? "Moving…" : project.status === "STORED" ? "Restore" : "Store"}</button><Link className="project-open" href={`/projects/${project.id}`}>Open →</Link></div></div>
           </article>
         )) : (
-          <div className="empty-state"><div className="empty-icon">⌗</div><h3>{query ? "No matching projects" : projectShelf === "STORED" ? "No stored projects" : "Start your first project"}</h3><p>{query ? "Try a different project or site name." : projectShelf === "STORED" ? "Move completed or older projects here whenever you want to keep them out of the active list." : "Add the site details now, then upload one or more prints."}</p>{!query && projectShelf === "ACTIVE" && <button className="action-button" onClick={() => setShowCreate(true)}>Create a project</button>}</div>
+          <div className="empty-state"><div className="empty-icon">⌗</div><h3>{query || customerFilter !== "all" ? "No matching projects" : projectShelf === "STORED" ? "No stored projects" : "Start your first project"}</h3><p>{query || customerFilter !== "all" ? "Try a different search or customer." : projectShelf === "STORED" ? "Move completed or older projects here whenever you want to keep them out of the active list." : "Pick the customer and site details, then upload one or more prints."}</p>{!query && customerFilter === "all" && projectShelf === "ACTIVE" && <button className="action-button" onClick={() => setCreate({ workspaceId: activeWorkspaceId === "all" ? "" : activeWorkspaceId, customerId: "" })}>Create a project</button>}</div>
         )}
       </section>
 
@@ -124,20 +146,27 @@ export function DashboardClient() {
         </div>
       </section>
 
-      {showCreate && <CreateProjectModal workspaces={workspaces} preferredWorkspaceId={activeWorkspaceId === "all" ? "" : activeWorkspaceId} onClose={() => setShowCreate(false)} onCreated={(project) => { setProjects((current) => [project, ...current]); setShowCreate(false); }} />}
+      {create && <CreateProjectModal workspaces={workspaces} request={create} onClose={() => setCreate(null)} onCreated={(project) => { setProjects((current) => [project, ...current]); setCreate(null); }} />}
     </div>
   );
 }
 
-function CreateProjectModal({ workspaces, preferredWorkspaceId, onClose, onCreated }: { workspaces: WorkspaceSummary[]; preferredWorkspaceId: string; onClose: () => void; onCreated: (project: ProjectSummary) => void }) {
+function CreateProjectModal({ workspaces, request, onClose, onCreated }: { workspaces: WorkspaceSummary[]; request: CreateRequest; onClose: () => void; onCreated: (project: ProjectSummary) => void }) {
+  const editable = workspaces.filter((workspace) => canCreate(workspace.role));
+  const [workspaceId, setWorkspaceId] = useState(() => editable.find((workspace) => workspace.id === request.workspaceId)?.id || editable[0]?.id || "");
+  const [customer, setCustomer] = useState<CustomerChoice>({ mode: "existing", customerId: request.customerId });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setSaving(true); setError("");
+    event.preventDefault(); setError("");
+    const customerPart = customerRequest(customer);
+    if ("error" in customerPart) { setError(customerPart.error); return; }
+    setSaving(true);
     const form = new FormData(event.currentTarget);
+    const body = { name: form.get("name"), siteName: form.get("siteName"), address: form.get("address"), companyName: form.get("companyName"), organizationId: workspaceId, ...customerPart.body };
     try {
-      const response = await fetch("/api/projects", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(Object.fromEntries(form)) });
+      const response = await fetch("/api/projects", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Project could not be created.");
       onCreated(payload.project);
@@ -147,14 +176,15 @@ function CreateProjectModal({ workspaces, preferredWorkspaceId, onClose, onCreat
   return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><form className="modal" onSubmit={submit}>
     <div className="modal-head"><div><p className="page-kicker">New project</p><h2>Create a project</h2></div><button className="icon-button" type="button" onClick={onClose} aria-label="Close">×</button></div>
     <div className="form-grid">
-      <div className="form-field full"><label htmlFor="organizationId">Company workspace *</label><select id="organizationId" name="organizationId" defaultValue={preferredWorkspaceId || workspaces.find((workspace) => workspace.role === "OWNER" || workspace.role === "ADMIN" || workspace.role === "DESIGNER")?.id || ""} required><option value="" disabled>Select a workspace</option>{workspaces.filter((workspace) => workspace.role === "OWNER" || workspace.role === "ADMIN" || workspace.role === "DESIGNER").map((workspace) => <option value={workspace.id} key={workspace.id}>{workspace.name}</option>)}</select><small>Projects and prints remain isolated inside this company workspace.</small></div>
-      <div className="form-field full"><label htmlFor="name">Project name *</label><input id="name" name="name" required autoFocus placeholder="Riverside Medical Renovation" /></div>
-      <div className="form-field"><label htmlFor="siteName">Site name</label><input id="siteName" name="siteName" placeholder="Riverside Medical" /></div>
-      <div className="form-field"><label htmlFor="companyName">Company name</label><input id="companyName" name="companyName" placeholder="Your company" /></div>
+      {editable.length > 1 && <div className="form-field full"><label htmlFor="organizationId">Company workspace *</label><select id="organizationId" value={workspaceId} onChange={(event) => { setWorkspaceId(event.target.value); setCustomer({ mode: "existing", customerId: "" }); }} required><option value="" disabled>Select a workspace</option>{editable.map((workspace) => <option value={workspace.id} key={workspace.id}>{workspace.name}</option>)}</select><small>Customers, projects, and prints remain isolated inside this company workspace.</small></div>}
+      {workspaceId ? <CustomerPicker workspaceId={workspaceId} choice={customer} onChange={setCustomer} /> : <div className="form-field full"><small>You need Owner, Admin, or Designer access in a workspace to create projects.</small></div>}
+      <div className="form-field full"><label htmlFor="name">Project name *</label><input id="name" name="name" required placeholder="Riverside Medical Renovation" /></div>
+      <div className="form-field"><label htmlFor="siteName">Site name</label><input id="siteName" name="siteName" placeholder="Riverside Medical – North Clinic" /></div>
+      <div className="form-field"><label htmlFor="companyName">Your company name</label><input id="companyName" name="companyName" placeholder="Defaults to your workspace name" /></div>
       <div className="form-field full"><label htmlFor="address">Site address</label><input id="address" name="address" placeholder="123 Main Street, City, State" /></div>
     </div>
-    {error && <div className="error-banner" style={{ margin: "0 24px" }}>{error}</div>}
-    <div className="modal-actions"><button type="button" className="action-button secondary" onClick={onClose}>Cancel</button><button className="action-button" disabled={saving}>{saving ? "Creating…" : "Create project"}</button></div>
+    {error && <div className="error-banner" style={{ margin: "0 24px" }} role="alert">{error}</div>}
+    <div className="modal-actions"><button type="button" className="action-button secondary" onClick={onClose}>Cancel</button><button className="action-button" disabled={saving || !workspaceId}>{saving ? "Creating…" : "Create project"}</button></div>
   </form></div>;
 }
 
