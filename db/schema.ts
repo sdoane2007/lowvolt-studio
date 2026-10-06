@@ -37,9 +37,26 @@ export const organizationMembers = sqliteTable(
   (table) => [primaryKey({ columns: [table.organizationId, table.userEmail] }), index("idx_organization_members_user").on(table.userEmail)],
 );
 
+// Customers of a company workspace. Projects (jobs) are filed under a customer. Customers are archived, never deleted, so job history is kept.
+export const customers = sqliteTable("customers", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  contactName: text("contact_name").notNull().default(""),
+  email: text("email").notNull().default(""),
+  phone: text("phone").notNull().default(""),
+  address: text("address").notNull().default(""),
+  notes: text("notes").notNull().default(""),
+  archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+  createdBy: text("created_by").notNull().references(() => users.email),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+}, table => [index("idx_customers_organization").on(table.organizationId)]);
+
 export const projects = sqliteTable("projects", {
   id: text("id").primaryKey(),
   organizationId: text("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
+  customerId: text("customer_id").references(() => customers.id, { onDelete: "set null" }),
   name: text("name").notNull(),
   siteName: text("site_name").notNull().default(""),
   address: text("address").notNull().default(""),
@@ -52,7 +69,7 @@ export const projects = sqliteTable("projects", {
     .references(() => users.email),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
-}, table => [index("idx_projects_organization").on(table.organizationId), index("idx_projects_owner").on(table.ownerEmail)]);
+}, table => [index("idx_projects_organization").on(table.organizationId), index("idx_projects_owner").on(table.ownerEmail), index("idx_projects_customer").on(table.customerId)]);
 
 export const projectMembers = sqliteTable(
   "project_members",

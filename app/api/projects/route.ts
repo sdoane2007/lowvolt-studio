@@ -1,7 +1,9 @@
 import { desc, eq, sql } from "drizzle-orm";
-import { organizationMembers, organizations, prints, projectMembers, projects } from "@/db/schema";
+import { customers, organizationMembers, organizations, prints, projectMembers, projects } from "@/db/schema";
 import { apiError, requireApiUser } from "@/app/lib/api";
 import { canEdit, isProjectRole, type ProjectRole } from "@/app/lib/access";
+import { cleanCustomer, customerProblem, findCustomerByName, type CustomerInput } from "@/app/lib/customers";
+import { findWorkspaceCustomer, workspaceCustomerNames } from "@/app/lib/customers-server";
 
 export async function GET() {
   try {
@@ -13,6 +15,8 @@ export async function GET() {
         id: projects.id,
         organizationId: projects.organizationId,
         organizationName: organizations.name,
+        customerId: projects.customerId,
+        customerName: customers.name,
         name: projects.name,
         siteName: projects.siteName,
         address: projects.address,
@@ -26,16 +30,17 @@ export async function GET() {
       .from(projectMembers)
       .innerJoin(projects, eq(projectMembers.projectId, projects.id))
       .leftJoin(organizations, eq(projects.organizationId, organizations.id))
+      .leftJoin(customers, eq(projects.customerId, customers.id))
       .leftJoin(prints, eq(prints.projectId, projects.id))
       .where(eq(projectMembers.userEmail, context.user.email))
-      .groupBy(projects.id, projectMembers.role, organizations.name)
+      .groupBy(projects.id, projectMembers.role, organizations.name, customers.name)
       .orderBy(desc(projects.updatedAt));
 
     const organizationRows = await context.db.select({
-      id: projects.id, organizationId: projects.organizationId, organizationName: organizations.name, name: projects.name, siteName: projects.siteName, address: projects.address, companyName: projects.companyName, status: projects.status,
+      id: projects.id, organizationId: projects.organizationId, organizationName: organizations.name, customerId: projects.customerId, customerName: customers.name, name: projects.name, siteName: projects.siteName, address: projects.address, companyName: projects.companyName, status: projects.status,
       role: organizationMembers.role, updatedAt: projects.updatedAt, printCount: sql<number>`count(distinct ${prints.id})`,
       memberCount: sql<number>`(select count(*) from organization_members om where om.organization_id = ${projects.organizationId})`,
-    }).from(organizationMembers).innerJoin(organizations, eq(organizationMembers.organizationId, organizations.id)).innerJoin(projects, eq(projects.organizationId, organizations.id)).leftJoin(prints, eq(prints.projectId, projects.id)).where(eq(organizationMembers.userEmail, context.user.email)).groupBy(projects.id, organizationMembers.role, organizations.name).orderBy(desc(projects.updatedAt));
+    }).from(organizationMembers).innerJoin(organizations, eq(organizationMembers.organizationId, organizations.id)).innerJoin(projects, eq(projects.organizationId, organizations.id)).leftJoin(customers, eq(projects.customerId, customers.id)).leftJoin(prints, eq(prints.projectId, projects.id)).where(eq(organizationMembers.userEmail, context.user.email)).groupBy(projects.id, organizationMembers.role, organizations.name, customers.name).orderBy(desc(projects.updatedAt));
 
     const byId = new Map<string, (typeof directRows)[number] | (typeof organizationRows)[number]>();
     for (const row of [...directRows, ...organizationRows]) {
@@ -43,10 +48,11 @@ export async function GET() {
       if (!current || roleRank(row.role) > roleRank(current.role)) byId.set(row.id, row);
     }
     const rows = [...byId.values()].sort((left, right) => right.updatedAt - left.updatedAt);
-    return Response.json({ projects: rows.map((row) => ({ ...row, printCount: Number(row.printCount), memberCount: Number(row.memberCount) })) });
+    return Response.json({ projects: rows.map((row) => ({ ...row, customerName: row.customerName ?? "", printCount: Number(row.printCount), memberCount: Number(row.memberCount) })) });
   } catch (error) { return apiError(error); }
 }
 
+/** Creates a project, filed under an existing customer (`customerId`) or a new one (`newCustomer`). */
 export async function POST(request: Request) {
   try {
     const context = await requireApiUser();
@@ -60,9 +66,32 @@ export async function POST(request: Request) {
     if (!organization || !isProjectRole(organization.role) || !canEdit(organization.role)) return Response.json({ error: "Owner, Admin, or Designer access is required to create a project in this workspace." }, { status: 403 });
 
     const now = Date.now();
+    // Resolve the customer before writing anything, so a bad customer never leaves a half-created project.
+    let customer: { id: string; name: string } | null = null;
+    let newCustomerRow: (CustomerInput & { id: string; organizationId: string; archived: boolean; createdBy: string; createdAt: number; updatedAt: number }) | null = null;
+    const requestedCustomerId = text(payload.customerId, 36);
+    if (payload.newCustomer && typeof payload.newCustomer === "object") {
+      const input = cleanCustomer(payload.newCustomer);
+      if (!input) return Response.json({ error: "Enter the new customer's name." }, { status: 400 });
+      const problem = customerProblem(input);
+      if (problem) return Response.json({ error: problem }, { status: 400 });
+      // Typing an existing customer's name files the job under that customer instead of creating a duplicate.
+      const existing = findCustomerByName(await workspaceCustomerNames(context.db, organization.id), input.name);
+      if (existing) customer = { id: existing.id, name: existing.name };
+      else {
+        newCustomerRow = { id: crypto.randomUUID(), organizationId: organization.id, ...input, archived: false, createdBy: context.user.email, createdAt: now, updatedAt: now };
+        customer = { id: newCustomerRow.id, name: newCustomerRow.name };
+      }
+    } else if (requestedCustomerId) {
+      const found = await findWorkspaceCustomer(context.db, organization.id, requestedCustomerId);
+      if (!found || found.archived) return Response.json({ error: "That customer was not found or has been archived. Choose another customer." }, { status: 400 });
+      customer = { id: found.id, name: found.name };
+    }
+
     const project = {
       id: crypto.randomUUID(),
       organizationId: organization.id,
+      customerId: customer?.id ?? null,
       name,
       siteName: text(payload.siteName, 120),
       address: text(payload.address, 220),
@@ -72,12 +101,14 @@ export async function POST(request: Request) {
       createdAt: now,
       updatedAt: now,
     };
-    await context.db.batch([
+    const statements = [
+      ...(newCustomerRow ? [context.db.insert(customers).values(newCustomerRow)] : []),
       context.db.insert(projects).values(project),
       context.db.insert(projectMembers).values({ projectId: project.id, userEmail: context.user.email, role: organization.role, addedAt: now }),
-    ]);
+    ];
+    await context.db.batch(statements as [typeof statements[number], ...typeof statements]);
 
-    return Response.json({ project: { ...project, organizationName: organization.name, role: organization.role, printCount: 0, memberCount: 1 } }, { status: 201 });
+    return Response.json({ project: { ...project, customerName: customer?.name ?? "", organizationName: organization.name, role: organization.role, printCount: 0, memberCount: 1 } }, { status: 201 });
   } catch (error) { return apiError(error); }
 }
 

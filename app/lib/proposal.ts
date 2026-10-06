@@ -129,7 +129,9 @@ export function cleanSettings(raw: unknown, companyName = ""): ProposalSettings 
   };
 }
 
-type ProjectInfo = { id: string; name: string; siteName: string; address: string; companyName: string };
+/** The customer a project is filed under; fills the proposal's client block. */
+export type ProposalCustomer = { name: string; contactName: string; email: string; phone: string; address: string };
+type ProjectInfo = { id: string; name: string; siteName: string; address: string; companyName: string; customer?: ProposalCustomer | null };
 
 export function proposalNumber(projectId: string, date = today()) {
   return `P-${date.replace(/-/g, "").slice(2)}-${projectId.replace(/[^a-z0-9]/gi, "").slice(0, 4).toUpperCase()}`;
@@ -149,14 +151,15 @@ export function defaultScope(estimate: Pick<Estimate, "lines"> | null) {
 
 export function defaultProposal(project: ProjectInfo, settings: ProposalSettings, estimate: Pick<Estimate, "lines"> | null): Proposal {
   const date = today();
-  const client = project.companyName || "";
+  const customer = project.customer || null;
+  const client = customer?.name || project.companyName || "";
   const site = project.siteName || project.name;
   const values = { company: settings.companyName, client: client || "your organization", site, project: project.name };
   const intro = settings.intro ? fillPlaceholders(settings.intro, values)
     : `Thank you for the opportunity to provide this proposal. ${settings.companyName || "We"} will furnish and install the systems described below for ${site}. Pricing reflects the equipment and quantities shown on the project drawings.`;
   return {
     number: proposalNumber(project.id, date), title: project.name, date, validDays: settings.validDays,
-    clientName: client, clientContact: "", clientEmail: "", clientPhone: "", clientAddress: "",
+    clientName: client, clientContact: customer?.contactName || "", clientEmail: customer?.email || "", clientPhone: customer?.phone || "", clientAddress: customer?.address || "",
     siteName: project.siteName, siteAddress: project.address,
     intro, scope: defaultScope(estimate), exclusions: fillPlaceholders(settings.exclusions, values), terms: fillPlaceholders(settings.terms, values),
     pricingStyle: "itemized", showModels: true, includeLabor: true, taxPercent: settings.taxPercent, depositPercent: settings.depositPercent,
