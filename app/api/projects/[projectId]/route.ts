@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { organizationMembers, organizations, prints, projectMembers, projects, users } from "@/db/schema";
 import { apiError, getProjectRole, requireApiUser } from "@/app/lib/api";
 import { canEdit, canEditSystemInfo } from "@/app/lib/access";
+import { findWorkspaceCustomer, projectCustomer } from "@/app/lib/customers-server";
 
 type RouteContext = { params: Promise<{ projectId: string }> };
 type Bucket = Awaited<ReturnType<typeof requireApiUser>> extends infer A ? A extends { bindings: { BUCKET: infer B } } ? B : never : never;
@@ -24,6 +25,8 @@ export async function GET(request: Request, context: RouteContext) {
       ? await auth.db.select({ email: users.email, displayName: users.displayName, role: organizationMembers.role, addedAt: organizationMembers.addedAt }).from(organizationMembers).innerJoin(users, eq(organizationMembers.userEmail, users.email)).where(eq(organizationMembers.organizationId, project.organizationId))
       : await auth.db.select({ email: users.email, displayName: users.displayName, role: projectMembers.role, addedAt: projectMembers.addedAt }).from(projectMembers).innerJoin(users, eq(projectMembers.userEmail, users.email)).where(eq(projectMembers.projectId, projectId));
     const storedPrints = await auth.db.select().from(prints).where(requestedPrintId ? and(eq(prints.projectId, projectId), eq(prints.id, requestedPrintId)) : eq(prints.projectId, projectId));
+    // The customer this job is filed under; the proposal fills its client block from it.
+    const customer = requestedPrintId ? null : await projectCustomer(auth.db, project.customerId);
     const { scopeOfWorkJson, systemInfoJson, ...projectDetails } = project;
     const legacyScopeOfWork = parseProjectDocument(scopeOfWorkJson);
     const legacySystemInfo = parseProjectDocument(systemInfoJson);
@@ -32,7 +35,7 @@ export async function GET(request: Request, context: RouteContext) {
       scopeOfWork: parseProjectDocument(printScopeJson) || legacyScopeOfWork,
       systemInfo: parseProjectDocument(printSystemJson) || legacySystemInfo,
     }));
-    return Response.json({ project: { ...projectDetails, companyLogoUrl: organization?.logoStorageKey ? `/api/workspaces/${organization.id}/logo?v=${organization.updatedAt}` : null }, role, currentUserEmail: auth.user.email, members, prints: projectPrints });
+    return Response.json({ project: { ...projectDetails, customer, companyLogoUrl: organization?.logoStorageKey ? `/api/workspaces/${organization.id}/logo?v=${organization.updatedAt}` : null }, role, currentUserEmail: auth.user.email, members, prints: projectPrints });
   } catch (error) { return apiError(error); }
 }
 
@@ -69,7 +72,24 @@ export async function PATCH(request: Request, context: RouteContext) {
     const { projectId } = await context.params;
     const role = await getProjectRole(auth.db, projectId, auth.user.email);
     if (!role) return Response.json({ error: "Project access is required." }, { status: 403 });
-    const payload = await request.json() as { status?: unknown; document?: unknown; details?: unknown };
+    const payload = await request.json() as { status?: unknown; document?: unknown; details?: unknown; customerId?: unknown };
+    if (payload.customerId !== undefined) {
+      // Files the job under a customer in the same workspace, or removes it from its customer (null).
+      if (!canEdit(role)) return Response.json({ error: "Owner, Admin, or Designer access is required to change a project's customer." }, { status: 403 });
+      if (payload.status !== undefined || payload.document !== undefined || payload.details !== undefined) return Response.json({ error: "Save the customer separately." }, { status: 400 });
+      const [project] = await auth.db.select({ organizationId: projects.organizationId }).from(projects).where(eq(projects.id, projectId)).limit(1);
+      if (!project?.organizationId) return Response.json({ error: "Customers are available for projects in a company workspace." }, { status: 400 });
+      let customerId: string | null = null;
+      if (payload.customerId !== null) {
+        if (typeof payload.customerId !== "string") return Response.json({ error: "Choose a customer." }, { status: 400 });
+        const customer = await findWorkspaceCustomer(auth.db, project.organizationId, payload.customerId);
+        if (!customer || customer.archived) return Response.json({ error: "That customer was not found or has been archived." }, { status: 400 });
+        customerId = customer.id;
+      }
+      const updatedAt = Date.now();
+      await auth.db.update(projects).set({ customerId, updatedAt }).where(eq(projects.id, projectId));
+      return Response.json({ project: { id: projectId, customerId, customer: await projectCustomer(auth.db, customerId), updatedAt } });
+    }
     if (payload.details !== undefined) {
       if (!canEdit(role)) return Response.json({ error: "Owner, Admin, or Designer access is required to edit project information." }, { status: 403 });
       if (payload.status !== undefined || payload.document !== undefined) return Response.json({ error: "Save project information separately." }, { status: 400 });
