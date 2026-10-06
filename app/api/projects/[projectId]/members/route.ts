@@ -1,7 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { organizationMembers, projectMembers, projects, users } from "@/db/schema";
 import { apiError, getProjectRole, requireApiUser } from "@/app/lib/api";
-import { canManageMembers, isProjectRole } from "@/app/lib/access";
+import { canManageMembers, isProjectRole, isValidEmail } from "@/app/lib/access";
 
 type RouteContext = { params: Promise<{ projectId: string }> };
 
@@ -16,16 +16,29 @@ export async function POST(request: Request, context: RouteContext) {
     const payload = (await request.json()) as { email?: unknown; role?: unknown };
     const email = typeof payload.email === "string" ? payload.email.trim().toLowerCase().slice(0, 254) : "";
     const role = payload.role;
-    if (!email || !email.includes("@")) return Response.json({ error: "Enter a valid user email." }, { status: 400 });
+    if (!isValidEmail(email)) return Response.json({ error: "Enter a valid user email." }, { status: 400 });
     if (!isProjectRole(role)) return Response.json({ error: "Select a valid user level." }, { status: 400 });
     if (role === "OWNER") return Response.json({ error: "Project ownership cannot be assigned from this screen." }, { status: 400 });
     if (currentRole === "ADMIN" && role === "ADMIN") return Response.json({ error: "Only the owner can add another admin." }, { status: 403 });
 
-    const now = Date.now();
-    await auth.db.insert(users).values({ email, displayName: email, createdAt: now, lastSeenAt: now }).onConflictDoNothing({ target: users.email });
-    await auth.db.insert(projectMembers).values({ projectId, userEmail: email, role, addedAt: now }).onConflictDoUpdate({ target: [projectMembers.projectId, projectMembers.userEmail], set: { role } });
     const [project] = await auth.db.select({ organizationId: projects.organizationId }).from(projects).where(eq(projects.id, projectId)).limit(1);
-    if (project?.organizationId) await auth.db.insert(organizationMembers).values({ organizationId: project.organizationId, userEmail: email, role, addedAt: now }).onConflictDoUpdate({ target: [organizationMembers.organizationId, organizationMembers.userEmail], set: { role } });
+    if (!project) return Response.json({ error: "Project not found." }, { status: 404 });
+
+    // Adding must never change an existing user's level. Without this check, an Admin could
+    // "add" the Owner or another Admin with a lower role and overwrite their access.
+    const [existingProjectMember] = await auth.db.select({ role: projectMembers.role }).from(projectMembers).where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userEmail, email))).limit(1);
+    const [existingWorkspaceMember] = project.organizationId
+      ? await auth.db.select({ role: organizationMembers.role }).from(organizationMembers).where(and(eq(organizationMembers.organizationId, project.organizationId), eq(organizationMembers.userEmail, email))).limit(1)
+      : [];
+    if (existingProjectMember || existingWorkspaceMember) {
+      return Response.json({ error: "This user already has access. Change their user level instead." }, { status: 409 });
+    }
+
+    const now = Date.now();
+    // lastSeenAt 0 so the user's workspace setup runs on their first sign-in.
+    await auth.db.insert(users).values({ email, displayName: email, createdAt: now, lastSeenAt: 0 }).onConflictDoNothing({ target: users.email });
+    await auth.db.insert(projectMembers).values({ projectId, userEmail: email, role, addedAt: now });
+    if (project.organizationId) await auth.db.insert(organizationMembers).values({ organizationId: project.organizationId, userEmail: email, role, addedAt: now }).onConflictDoNothing({ target: [organizationMembers.organizationId, organizationMembers.userEmail] });
     return Response.json({ member: { email, displayName: email, role, addedAt: now } }, { status: 201 });
   } catch (error) { return apiError(error); }
 }
@@ -40,7 +53,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     const payload = await request.json() as { email?: unknown; role?: unknown };
     const email = typeof payload.email === "string" ? payload.email.trim().toLowerCase().slice(0, 254) : "";
     const role = payload.role;
-    if (!email || !email.includes("@")) return Response.json({ error: "Choose a valid user." }, { status: 400 });
+    if (!isValidEmail(email)) return Response.json({ error: "Choose a valid user." }, { status: 400 });
     if (!isProjectRole(role) || role === "OWNER") return Response.json({ error: "Select Admin, Designer, Technician, or Viewer access." }, { status: 400 });
     if (email === auth.user.email) return Response.json({ error: "You cannot change your own user level." }, { status: 400 });
     const [project] = await auth.db.select({ organizationId: projects.organizationId }).from(projects).where(eq(projects.id, projectId)).limit(1);
@@ -73,7 +86,7 @@ export async function DELETE(request: Request, context: RouteContext) {
     if (!currentRole || !canManageMembers(currentRole)) return Response.json({ error: "You do not have permission to remove project users." }, { status: 403 });
 
     const email = new URL(request.url).searchParams.get("email")?.trim().toLowerCase().slice(0, 254) || "";
-    if (!email || !email.includes("@")) return Response.json({ error: "Choose a valid user to remove." }, { status: 400 });
+    if (!isValidEmail(email)) return Response.json({ error: "Choose a valid user to remove." }, { status: 400 });
     if (email === auth.user.email) return Response.json({ error: "You cannot remove your own account." }, { status: 400 });
 
     const [project] = await auth.db.select({ organizationId: projects.organizationId }).from(projects).where(eq(projects.id, projectId)).limit(1);

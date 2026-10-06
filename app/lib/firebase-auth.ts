@@ -148,7 +148,10 @@ export async function getFirebaseSessionUser(): Promise<ProductUser | null> {
 
   try {
     const refreshed = await refreshFirebaseToken(refreshToken);
-    return await lookupFirebaseUser(refreshed.id_token);
+    // The ID token comes straight from Google's token endpoint over HTTPS, so its claims
+    // can be read directly. Disabled or deleted accounts already fail at the refresh step.
+    // This saves a second Firebase call on every request.
+    return userFromIdToken(refreshed.id_token) ?? await lookupFirebaseUser(refreshed.id_token);
   } catch (error) {
     if (error instanceof AccountServiceError && isExpiredSessionCode(error.code)) {
       return null;
@@ -168,6 +171,23 @@ export function clearSessionCookie(response: Response) {
   response.headers.append("set-cookie", serializeCookie(SESSION_COOKIE, "", 0));
 }
 
+function userFromIdToken(idToken: string): ProductUser | null {
+  try {
+    const payload = idToken.split(".")[1];
+    if (!payload) return null;
+    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "=");
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const claims = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+    const id = typeof claims.user_id === "string" ? claims.user_id : typeof claims.sub === "string" ? claims.sub : "";
+    const email = typeof claims.email === "string" ? claims.email.toLowerCase() : "";
+    if (!id || !email) return null;
+    const name = typeof claims.name === "string" ? claims.name.trim() : "";
+    return { id, email, displayName: name || email, emailVerified: claims.email_verified === true };
+  } catch {
+    return null;
+  }
+}
+
 async function lookupFirebaseUser(idToken: string): Promise<ProductUser> {
   const payload = await firebaseJson<FirebaseLookupResponse>("accounts:lookup", {
     idToken,
@@ -183,7 +203,7 @@ async function lookupFirebaseUser(idToken: string): Promise<ProductUser> {
   return {
     id: user.localId,
     email: user.email.toLowerCase(),
-    displayName: user.displayName?.trim() || user.email,
+    displayName: user.displayName?.trim() || user.email.toLowerCase(),
     emailVerified: user.emailVerified === true,
   };
 }

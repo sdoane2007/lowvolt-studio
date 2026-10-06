@@ -85,27 +85,57 @@ export async function PATCH(request: Request, context: RouteContext) {
 
     if (!canEdit(role)) return Response.json({ error: "Designer access is required." }, { status: 403 });
     const changes: { setupJson?: string; layoutJson?: string } = {};
-    if (payload.setup !== undefined) {
-      const setup = validateSetup(payload.setup);
-      if (!setup) return Response.json({ error: "The print setup is invalid." }, { status: 400 });
-      const page = payload.setupPage === undefined ? 1 : Number(payload.setupPage);
-      if (!Number.isInteger(page) || page < 1 || page > 10000) return Response.json({ error: "Invalid print page." }, { status: 400 });
-      const [stored] = await auth.db.select({ setupJson: prints.setupJson }).from(prints).where(and(eq(prints.id, printId), eq(prints.projectId, projectId))).limit(1);
+    if (payload.setup !== undefined || payload.layout !== undefined) {
+      const [stored] = await auth.db.select({ setupJson: prints.setupJson, layoutJson: prints.layoutJson }).from(prints).where(and(eq(prints.id, printId), eq(prints.projectId, projectId))).limit(1);
       if (!stored) return Response.json({ error: "Print not found." }, { status: 404 });
-      const previous = JSON.parse(stored.setupJson || "{}");
-      changes.setupJson = JSON.stringify({ ...previous, ...(page === 1 ? setup : {}), pages: { ...previous.pages, [page]: setup } });
-    }
-    if (payload.layout !== undefined) {
-      if (!validLayout(payload.layout)) return Response.json({ error: "The device layout is invalid." }, { status: 400 });
-      const encoded = JSON.stringify(payload.layout);
-      if (encoded.length > 900_000) return Response.json({ error: "The device layout is too large." }, { status: 400 });
-      changes.layoutJson = encoded;
+      if (payload.setup !== undefined) {
+        const setup = validateSetup(payload.setup);
+        if (!setup) return Response.json({ error: "The print setup is invalid." }, { status: 400 });
+        const page = payload.setupPage === undefined ? 1 : Number(payload.setupPage);
+        if (!Number.isInteger(page) || page < 1 || page > 10000) return Response.json({ error: "Invalid print page." }, { status: 400 });
+        const previous = parseStoredSetup(stored.setupJson);
+        changes.setupJson = JSON.stringify({ ...previous, ...(page === 1 ? setup : {}), pages: { ...(previous.pages as object | undefined), [page]: setup } });
+      }
+      if (payload.layout !== undefined) {
+        if (!validLayout(payload.layout)) return Response.json({ error: "The device layout is invalid." }, { status: 400 });
+        // A designer's open editor can hold stale install statuses. Keep any status a
+        // technician saved after the designer's copy so field updates aren't overwritten.
+        const merged = preserveNewerStatuses(payload.layout, parseStoredLayout(stored.layoutJson));
+        const encoded = JSON.stringify(merged);
+        if (encoded.length > 900_000) return Response.json({ error: "The device layout is too large." }, { status: 400 });
+        changes.layoutJson = encoded;
+      }
     }
     if (!Object.keys(changes).length) return Response.json({ error: "Nothing to update." }, { status: 400 });
     const result = await auth.db.update(prints).set(changes).where(and(eq(prints.id, printId), eq(prints.projectId, projectId))).returning({ id: prints.id });
     if (!result.length) return Response.json({ error: "Print not found." }, { status: 404 });
     return Response.json({ ok: true });
   } catch (error) { return apiError(error); }
+}
+
+function parseStoredSetup(value: string | null): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(value || "{}");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
+  } catch { return {}; }
+}
+
+function preserveNewerStatuses(incoming: unknown, stored: ReturnType<typeof parseStoredLayout>) {
+  if (!stored) return incoming;
+  const saved = new Map(stored.placements.map((placement) => [placement.id, placement]));
+  const merge = (item: unknown) => {
+    if (!item || typeof item !== "object") return item;
+    const placement = item as Record<string, unknown>;
+    const previous = typeof placement.id === "string" ? saved.get(placement.id) : undefined;
+    if (!previous) return item;
+    const savedAt = typeof previous.statusUpdatedAt === "number" ? previous.statusUpdatedAt : 0;
+    const incomingAt = typeof placement.statusUpdatedAt === "number" ? placement.statusUpdatedAt : 0;
+    if (savedAt <= incomingAt) return item;
+    return { ...placement, installStatus: previous.installStatus, statusUpdatedAt: previous.statusUpdatedAt, statusUpdatedBy: previous.statusUpdatedBy };
+  };
+  if (Array.isArray(incoming)) return incoming.map(merge);
+  const layout = incoming as Record<string, unknown>;
+  return { ...layout, placements: (layout.placements as unknown[]).map(merge) };
 }
 
 function validatePrintDocument(value: unknown) {

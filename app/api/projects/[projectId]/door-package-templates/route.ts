@@ -3,6 +3,7 @@ import { canEdit } from "@/app/lib/access";
 import { templateDevice } from "@/app/lib/door-package-templates";
 
 type Context = { params: Promise<{ projectId: string }> };
+type TemplateRow = { id: string; name: string; template_json: string };
 async function scope(context: Context) {
   const auth = await requireApiUser();
   if (!auth) return { error: Response.json({ error: "Sign in is required." }, { status: 401 }) };
@@ -17,8 +18,13 @@ export async function GET(_request: Request, context: Context) {
   try {
     const access = await scope(context);
     if (access.error) return access.error;
-    const { results } = await access.auth!.bindings.DB.prepare("SELECT id, name, template_json FROM door_package_templates WHERE organization_id = ? ORDER BY created_at DESC").bind(access.organizationId).all<{ id: string; name: string; template_json: string }>();
-    return Response.json({ templates: results.map((row: { id: string; name: string; template_json: string }) => ({ ...JSON.parse(row.template_json), id: row.id, name: row.name })) }, { headers: { "Cache-Control": "private, no-store" } });
+    const { results } = await access.auth!.bindings.DB.prepare("SELECT id, name, template_json FROM door_package_templates WHERE organization_id = ? ORDER BY created_at DESC").bind(access.organizationId).all<TemplateRow>();
+    // Skip any unreadable row instead of failing the whole list.
+    const templates = results.flatMap((row: TemplateRow) => {
+      try { return [{ ...JSON.parse(row.template_json), id: row.id, name: row.name }]; }
+      catch { console.error("Skipping unreadable door package template.", { id: row.id }); return []; }
+    });
+    return Response.json({ templates }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return apiError(error); }
 }
 export async function POST(request: Request, context: Context) {

@@ -1,4 +1,4 @@
-import { apiError, getProjectRole, requireApiUser } from "@/app/lib/api";
+import { apiError, getProjectRole, requireApiUser, UserError } from "@/app/lib/api";
 import { canEdit } from "@/app/lib/access";
 
 type Context = { params: Promise<{ projectId: string; printId: string }> };
@@ -23,7 +23,7 @@ export async function POST(request: Request, context: Context) {
     const attachments = await DB.prepare("SELECT id, storage_key, file_name FROM note_attachments WHERE print_id = ? AND project_id = ?").bind(printId, projectId).all<StoredFile>();
     async function copyFile(file: StoredFile, key: string) {
       const object = await BUCKET.get(file.storage_key);
-      if (!object) throw new Error("A source file is unavailable. The print was not duplicated.");
+      if (!object) throw new UserError("A source file is unavailable. The print was not duplicated.", 409);
       copiedKeys.push(key);
       await BUCKET.put(key, object.body, { httpMetadata: object.httpMetadata, customMetadata: object.customMetadata });
       return key;
@@ -34,7 +34,7 @@ export async function POST(request: Request, context: Context) {
       const listed = await BUCKET.list({ prefix, limit: 1000 });
       const segments = [...listed.objects].sort((a, b) => a.key.localeCompare(b.key));
       if (listed.truncated || !segments.length || segments.reduce((total, part) => total + part.size, 0) !== source.size) {
-        throw new Error("The original print has missing segments. The print was not duplicated.");
+        throw new UserError("The original print has missing segments. The print was not duplicated.", 409);
       }
       const copyPrefix = `projects/${projectId}/prints/${id}/chunks/`;
       for (const [index, segment] of segments.entries()) {
@@ -57,7 +57,7 @@ export async function POST(request: Request, context: Context) {
     }
     for (const attachment of attachments.results) {
       const attachmentId = crypto.randomUUID();
-      const attachmentKey = await copyFile(attachment, `projects/${projectId}/prints/${id}/attachments/${attachmentId}`);
+      const attachmentKey = await copyFile(attachment, `projects/${projectId}/prints/${id}/notes/${attachmentId}`);
       statements.push(DB.prepare(`INSERT INTO note_attachments (id, project_id, print_id, file_name, mime_type, storage_key, size, uploaded_by, created_at)
         SELECT ?, project_id, ?, file_name, mime_type, ?, size, ?, ? FROM note_attachments WHERE id = ? AND print_id = ? AND project_id = ?`)
         .bind(attachmentId, id, attachmentKey, auth.user.email, now, attachment.id, printId, projectId));

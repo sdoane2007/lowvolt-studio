@@ -37,6 +37,10 @@ export function isProjectRole(value: unknown): value is ProjectRole {
   return typeof value === "string" && ROLES.includes(value as ProjectRole);
 }
 
+export function isValidEmail(value: string) {
+  return value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
 export function canEdit(role: ProjectRole) {
   return role === "OWNER" || role === "ADMIN" || role === "DESIGNER";
 }

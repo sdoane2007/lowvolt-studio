@@ -29,8 +29,9 @@ export async function DELETE(_request: Request, context: Context) {
     const result = await access(context, true);
     if (result.error) return result.error;
     const { auth, row, projectId, printId, attachmentId } = result;
-    await auth.bindings.BUCKET.delete(row.storage_key);
+    // Remove the database row first so a failure never leaves a listed document with no file.
     await auth.bindings.DB.prepare("DELETE FROM note_attachments WHERE id = ? AND project_id = ? AND print_id = ?").bind(attachmentId, projectId, printId).run();
+    await auth.bindings.BUCKET.delete(row.storage_key);
     return Response.json({ ok: true });
   } catch (error) { return apiError(error); }
 }

@@ -33,6 +33,7 @@ export async function requireProductUser(returnTo: string): Promise<ProductUser>
   redirect(`/login?return_to=${encodeURIComponent(safeReturnTo(returnTo))}`);
 }
 
-function safeReturnTo(value: string) {
-  return value.startsWith("/") && !value.startsWith("//") ? value : "/dashboard";
+export function safeReturnTo(value: string) {
+  // Browsers treat "//host" and "/\host" as links to another site.
+  return value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\") ? value : "/dashboard";
 }

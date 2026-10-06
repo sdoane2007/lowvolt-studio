@@ -5,6 +5,16 @@ import { getAccountAccess } from "./account-access";
 import { isProjectRole, type ProjectRole } from "./access";
 import { getProductUser } from "./product-user";
 
+/** An error whose message is safe to show to the user. */
+export class UserError extends Error {
+  constructor(message: string, public readonly status = 400) {
+    super(message);
+  }
+}
+
+// The user row and workspace setup only need refreshing occasionally, not on every request.
+const USER_SYNC_INTERVAL_MS = 5 * 60 * 1000;
+
 export async function requireApiUser() {
   const user = await getProductUser();
   if (!user) return null;
@@ -13,19 +23,29 @@ export async function requireApiUser() {
   const access = await getAccountAccess(user.email);
   if (!access.invited) return null;
   const { bindings, db } = access;
-  await db
-    .insert(users)
-    .values({
-      email: user.email,
-      displayName: user.displayName,
-      createdAt: now,
-      lastSeenAt: now,
-    })
-    .onConflictDoUpdate({
-      target: users.email,
-      set: { displayName: user.displayName, lastSeenAt: now },
-    });
-  await ensureUserOrganization(db, user.email, user.displayName, now);
+  const [existing] = await db
+    .select({ displayName: users.displayName, lastSeenAt: users.lastSeenAt })
+    .from(users)
+    .where(eq(users.email, user.email))
+    .limit(1);
+  const recentlySynced = !!existing
+    && existing.displayName === user.displayName
+    && now - existing.lastSeenAt < USER_SYNC_INTERVAL_MS;
+  if (!recentlySynced) {
+    await db
+      .insert(users)
+      .values({
+        email: user.email,
+        displayName: user.displayName,
+        createdAt: now,
+        lastSeenAt: now,
+      })
+      .onConflictDoUpdate({
+        target: users.email,
+        set: { displayName: user.displayName, lastSeenAt: now },
+      });
+    await ensureUserOrganization(db, user.email, user.displayName, now);
+  }
 
   return { user, db, bindings };
 }
@@ -77,13 +97,17 @@ function workspaceName(displayName: string, email: string) { const name = displa
 function slugify(value: string) { return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "workspace"; }
 
 export function apiError(error: unknown) {
-  const message = error instanceof Error ? error.message : "Unexpected error";
+  if (error instanceof UserError) {
+    return Response.json({ error: error.message }, { status: error.status });
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  console.error("API request failed.", error);
   const schemaMissing = message.includes("no such table");
   return Response.json(
     {
       error: schemaMissing
         ? "The project database is being prepared. Please try again shortly."
-        : message,
+        : "Something went wrong. Please try again.",
     },
     { status: 500 },
   );
