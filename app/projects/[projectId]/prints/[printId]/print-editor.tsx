@@ -12,6 +12,9 @@ import { MouseEvent as ReactMouseEvent, DragEvent as ReactDragEvent, PointerEven
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { PrintDocumentPanel, type PrintDocument, type PrintDocumentKind } from "./print-document-panel";
+import { AiAssistPanel } from "./ai-assist-panel";
+import { imageForAi } from "@/app/lib/ai-document-text";
+import { AI_MAX_PRINT_TEXT, placementsFromSuggestions, type AiPrintText, type AiSuggestion } from "@/app/lib/ai-takeoff";
 import { deviceTypes, libraryDeviceTypes, findDeviceSubtype, productPhotoForDevice, productsForDevice, systems, type DeviceSubtype, type DeviceType } from "@/app/lib/device-catalog";
 import { DEVICE_INSTALL_STATUSES, deviceInstallStatusDetails, isDeviceInstallStatus, type DeviceInstallStatus } from "@/app/lib/device-status";
 
@@ -112,6 +115,7 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
   const libraryPointer = useRef<{ pointerId: number; x: number; y: number; active: boolean; type: DeviceType; subtype: DeviceSubtype } | null>(null);
   const [customLibraryDevices, setCustomLibraryDevices] = useState<Placement[]>([]);
   const [customDeviceOpen, setCustomDeviceOpen] = useState(false);
+  const [aiAssistOpen, setAiAssistOpen] = useState(false);
   const [customName, setCustomName] = useState("Custom Device");
   const [customAbbreviation, setCustomAbbreviation] = useState("CST");
   const [customHasFov, setCustomHasFov] = useState(false);
@@ -490,6 +494,38 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
     const placement: Placement = { id: crypto.randomUUID(), typeId: type.id, subtypeId: subtype.id, x: clamp(point.x, crop.x * baseSize.width + 20, (crop.x + crop.w) * baseSize.width - 20), y: clamp(point.y, crop.y * baseSize.height + 20, (crop.y + crop.h) * baseSize.height - 20), label: `${type.abbreviation}-${String(number).padStart(2, "0")}`, manufacturer: subtype.manufacturer || "", model: subtype.model || "", iconScale: allIconScale, installStatus: "NOT_STARTED", fovEnabled: !!subtype.fov, fovAngle: subtype.angle || 90, fovRange: subtype.range || 30, fovRotation: 0, fovColor: DEFAULT_FOV_COLOR, ...(packageId ? { doorPackageId: packageId } : {}), ...(dualFov ? { fov2Enabled: true, fov2Angle: subtype.angle || 90, fov2Range: subtype.range || 30, fov2Rotation: 180, fov2Color: DEFAULT_FOV_2_COLOR } : {}) };
     setPlacements((items) => [...items, placement]); setSelectedPhotoId(null); setActiveFovHead(1); setDrawingFovWall(false); setWallDraft(null); setMode("select");
     if (packageId) { setSelectedDoorPackageId(packageId); setSelectedId(null); } else { setSelectedDoorPackageId(null); setSelectedId(placement.id); }
+  }
+  // AI Assist: text printed on the plan (with its position) helps the model put devices in the right rooms.
+  async function readPlanForAi(): Promise<{ printText: AiPrintText[]; snapshot: Awaited<ReturnType<typeof imageForAi>> | null }> {
+    const crop = savedSetup.crop || fullCrop;
+    const printText: AiPrintText[] = [];
+    if (kind === "pdf" && pdfRef.current) {
+      const page = await pdfRef.current.getPage(pageNumber);
+      const viewport = page.getViewport({ scale: PDF_BASE_SCALE, rotation });
+      const content = await page.getTextContent();
+      for (const item of content.items) {
+        if (!("str" in item) || !item.str.trim()) continue;
+        const [vx, vy] = viewport.convertToViewportPoint(item.transform[4] + item.width / 2, item.transform[5] + item.height / 2);
+        const x = (vx / viewport.width - crop.x) / crop.w, y = (vy / viewport.height - crop.y) / crop.h;
+        if (x < 0 || x > 1 || y < 0 || y > 1) continue;
+        printText.push({ t: item.str.trim().slice(0, 80), x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 });
+        if (printText.length >= AI_MAX_PRINT_TEXT) break;
+      }
+    }
+    // Scanned and image prints have little or no text, so the model looks at the plan itself instead.
+    const snapshot = printText.length < 20 && canvasRef.current ? await imageForAi(canvasRef.current, "Floor plan", crop) : null;
+    return { printText, snapshot };
+  }
+  function applyAiSuggestions(suggestions: AiSuggestion[]) {
+    const crop = savedSetup.crop || fullCrop;
+    const area = { left: crop.x * baseSize.width, top: crop.y * baseSize.height, width: crop.w * baseSize.width, height: crop.h * baseSize.height };
+    const added = placementsFromSuggestions(suggestions, allPlacements, area, allIconScale);
+    setPlacements((items) => [...items, ...added]); setSelectedId(null); setSelectedDoorPackageId(null); setSelectedPhotoId(null); setMode("select");
+    return added.map((item) => item.id);
+  }
+  function undoAiSuggestions(ids: string[]) {
+    const remove = new Set(ids);
+    setAllPlacements((items) => items.filter((item) => !remove.has(item.id)));
   }
   function addCustomDevice() {
     if (!editable || setupStep) return;
@@ -1064,6 +1100,7 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
     <div className={`editor-body ${editable ? "" : "library-hidden"}`}>
       {editable && <aside className="device-library">
         <div className="library-heading"><p>Device Library</p><span>Drag onto the print</span></div>
+        <button type="button" className="ai-assist-button" disabled={!editable || !!setupStep || !blueprintActive} onClick={() => setAiAssistOpen(true)}><b>✦ AI Assist</b><span>Add &amp; label devices from a description or documents</span></button>
         <div className="mobile-library-navigation">
           <label><span>System</span><select aria-label="Choose device system" value={activeSystem} onChange={(event) => { setActiveSystem(event.target.value); setMobileTypeId(""); setSearch(""); }}>{systems.map((system) => <option key={system.id} value={system.id}>{system.name}</option>)}</select></label>
           <label><span>Device type</span><select aria-label="Choose device type" value={activeMobileTypeId} onChange={(event) => setMobileTypeId(event.target.value)}>{groups.map((group) => <optgroup key={group} label={group}>{filteredTypes.filter((type) => type.group === group).map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}</optgroup>)}</select></label>
@@ -1267,6 +1304,7 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
         <div className="custom-device-actions"><button type="button" onClick={() => setCustomDeviceOpen(false)}>Cancel</button><button type="submit" className="primary">Create draggable device</button></div>
       </form>
     </div>}
+    {aiAssistOpen && editable && <AiAssistPanel projectId={projectId} printId={printId} pageLabel={pageCount > 1 ? `PAGE ${pageNumber} OF ${pageCount}` : "THIS PRINT"} existingLabels={allPlacements.map((item) => item.label)} readPlan={readPlanForAi} onApply={applyAiSuggestions} onUndo={undoAiSuggestions} onClose={() => setAiAssistOpen(false)} />}
     {doorPackageOpen && <div className="custom-device-backdrop" role="presentation" onPointerDown={() => setDoorPackageOpen(false)}>
       <form className="custom-device-dialog door-package-dialog" role="dialog" aria-modal="true" aria-labelledby="door-package-title" onPointerDown={(event) => event.stopPropagation()} onSubmit={(event) => { event.preventDefault(); createDoorPackage(); }}>
         <div className="custom-device-heading"><div><p>BLUEPRINT GROUP</p><h2 id="door-package-title">Create door package</h2></div><button type="button" aria-label="Close door package dialog" onClick={() => setDoorPackageOpen(false)}>×</button></div>

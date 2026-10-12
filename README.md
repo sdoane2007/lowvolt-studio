@@ -102,6 +102,28 @@ Use build and validation commands for targeted diagnosis after a remote failure,
 
 The timeout defaults can be overridden for a controlled canary with `SITES_INSTALL_TIMEOUT`, `SITES_INSTALL_KILL_AFTER`, `SITES_BUILD_TIMEOUT`, and `SITES_BUILD_KILL_AFTER`. A timeout fails the command; the helpers never retry an unchanged install or build.
 
+## AI Assist (print editor)
+
+The print editor's **✦ AI Assist** button suggests devices for the current page
+and labels them. Designers describe what they want, upload documents (PDF, Word,
+Excel, CSV, text or images such as door hardware schedules and camera lists),
+and AI Assist also reads the room names, door tags and labels already printed on
+the plan to put devices in the right place. Suggestions are reviewed in a list
+before anything is added; added devices save through the normal layout save and
+can be undone from the same dialog.
+
+Documents are read in the browser and only their text (or a resized image) is
+sent to `POST /api/projects/:projectId/prints/:printId/ai-assist`, which needs
+designer access. Set one secret on the site:
+
+- `ANTHROPIC_API_KEY` (used first if both are set), or
+- `OPENAI_API_KEY`
+- optional `AI_ASSIST_MODEL` to override the default model
+  (`claude-sonnet-5-5` or `gpt-4.1`).
+
+Without a key the button still opens, and the request explains that AI Assist
+is not set up yet.
+
 ## Learn More
 
 - [vinext Documentation](https://github.com/cloudflare/vinext)
