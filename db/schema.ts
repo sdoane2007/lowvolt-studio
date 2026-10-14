@@ -185,6 +185,42 @@ export const proposalSettings = sqliteTable("proposal_settings", {
 export const projectProposals = sqliteTable("project_proposals", {
   projectId: text("project_id").primaryKey().references(() => projects.id, { onDelete: "cascade" }),
   proposalJson: text("proposal_json").notNull(),
+  // DRAFT, SENT, APPROVED, or DECLINED. Only drafts can be edited; a sent proposal changes through a new revision.
+  status: text("status").notNull().default("DRAFT"),
+  revision: integer("revision").notNull().default(0),
+  sentAt: integer("sent_at"),
+  decidedAt: integer("decided_at"),
+  // Customer pricing frozen when the proposal is sent, so later price book changes do not alter what the customer saw.
+  pricingJson: text("pricing_json"),
   updatedBy: text("updated_by").notNull().references(() => users.email),
   updatedAt: integer("updated_at").notNull(),
 });
+
+// Earlier revisions of a proposal, archived when a new revision is started.
+export const proposalRevisions = sqliteTable(
+  "proposal_revisions",
+  {
+    projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    revision: integer("revision").notNull(),
+    status: text("status").notNull(),
+    proposalJson: text("proposal_json").notNull(),
+    pricingJson: text("pricing_json"),
+    sentAt: integer("sent_at"),
+    decidedAt: integer("decided_at"),
+    closedBy: text("closed_by").notNull().references(() => users.email),
+    closedAt: integer("closed_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.projectId, table.revision] })],
+);
+
+// Sequential document numbers per workspace, kind (P = proposal, I = install, S = service), and year.
+export const documentCounters = sqliteTable(
+  "document_counters",
+  {
+    organizationId: text("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    year: integer("year").notNull(),
+    value: integer("value").notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.organizationId, table.kind, table.year] })],
+);

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { roleDetails, type ProjectRole } from "../lib/access";
+import { PROPOSAL_STATUS_LABELS, summarizeProposals, type ProposalStatus } from "../lib/proposal-lifecycle";
 import { CustomerPicker, customerRequest, type CustomerChoice } from "../components/customer-picker";
 
 type ProjectSummary = {
@@ -20,7 +21,9 @@ type ProjectSummary = {
   updatedAt: number;
   printCount: number;
   memberCount: number;
+  proposal?: { number: string; status: ProposalStatus; revision: number; total: number | null; sentAt: number | null; decidedAt: number | null } | null;
 };
+const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
 type WorkspaceSummary = { id: string; name: string; slug: string; role: ProjectRole; updatedAt: number; memberCount: number; projectCount: number };
 type CreateRequest = { workspaceId: string; customerId: string };
@@ -89,6 +92,12 @@ export function DashboardClient() {
     });
   }, [activeWorkspaceId, customerFilter, projectShelf, projects, query]);
 
+  // Bid totals for the selected workspace across both shelves, so stored jobs still count toward the year.
+  const bids = useMemo(() => {
+    const rows = projects.filter((project) => project.proposal && (activeWorkspaceId === "all" || project.organizationId === activeWorkspaceId)).map((project) => project.proposal!);
+    return rows.length ? summarizeProposals(rows) : null;
+  }, [activeWorkspaceId, projects]);
+
   async function moveProject(project: ProjectSummary) {
     const status = project.status === "STORED" ? "ACTIVE" : "STORED";
     setMovingProjectId(project.id); setError("");
@@ -115,6 +124,12 @@ export function DashboardClient() {
         <button type="button" className={projectShelf === "STORED" ? "active" : ""} aria-pressed={projectShelf === "STORED"} onClick={() => setProjectShelf("STORED")}><span>Stored projects</span><b>{shelfCounts.STORED}</b></button>
       </nav>
 
+      {bids && <div className="bid-summary" aria-label="Proposal totals">
+        <div><span>Open bids</span><b>{money(bids.openTotal)}</b><small>{bids.openCount} sent, waiting on the customer</small></div>
+        <div><span>Won this year</span><b>{money(bids.wonTotal)}</b><small>{bids.wonCount} approved</small></div>
+        <div><span>Drafts</span><b>{bids.drafts}</b><small>{bids.declinedCount} declined</small></div>
+      </div>}
+
       <div className="dashboard-toolbar">
         <label className="workspace-filter"><span className="sr-only">Filter by company workspace</span><select value={activeWorkspaceId} onChange={(event) => { setActiveWorkspaceId(event.target.value); setCustomerFilter("all"); }}><option value="all">All company workspaces</option>{workspaces.map((workspace) => <option value={workspace.id} key={workspace.id}>{workspace.name}</option>)}</select></label>
         <label className="workspace-filter"><span className="sr-only">Filter by customer</span><select value={customerFilter} onChange={(event) => setCustomerFilter(event.target.value)}><option value="all">All customers</option>{customerOptions.map(([id, name]) => <option value={id} key={id}>{name}</option>)}<option value="none">No customer</option></select></label>
@@ -129,6 +144,7 @@ export function DashboardClient() {
               <div className="project-thumb"><span className="role-chip">{roleDetails[project.role].label}</span>{project.status === "STORED" && <span className="stored-chip">Stored</span>}</div>
               <div className="project-card-body">
                 <span className="project-workspace">{project.customerName || "No customer"}{project.organizationName ? ` · ${project.organizationName}` : ""}</span><h3>{project.name}</h3><p className="site">{project.siteName || project.address || "Site details not set"}</p>
+                {project.proposal && <p className="project-proposal"><span className="proposal-chip" data-status={project.proposal.status}>{PROPOSAL_STATUS_LABELS[project.proposal.status]}</span>{project.proposal.number}{project.proposal.total != null ? ` · ${money(project.proposal.total)}` : ""}</p>}
                 <div className="project-stats"><span><b>{project.printCount}</b> prints</span><span><b>{project.memberCount}</b> users</span></div>
               </div>
             </Link>
