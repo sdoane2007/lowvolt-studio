@@ -1,7 +1,8 @@
 import { and, eq, sql } from "drizzle-orm";
-import { projectProposals, proposalRevisions } from "@/db/schema";
+import { projectProposals, projects, proposalRevisions } from "@/db/schema";
 import { apiError, getProjectRole, requireApiUser } from "@/app/lib/api";
 import { canViewPricing } from "@/app/lib/access";
+import { ensureInstallJob } from "@/app/lib/install-server";
 import { cleanPricingSnapshot, cleanStatus, isProposalAction, nextStatus, PROPOSAL_STATUS_LABELS, type ProposalAction } from "@/app/lib/proposal-lifecycle";
 
 type RouteContext = { params: Promise<{ projectId: string }> };
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
 const ACTION_VERBS: Record<ProposalAction, string> = { send: "marked sent", approve: "marked approved", decline: "marked declined", undo: "reopened", revise: "revised" };
 
 /**
- * Moves a proposal through its life: send (freezes pricing and locks it), approve, decline, undo a decision,
+ * Moves a proposal through its life: send (freezes pricing and locks it), approve (also creates the install job), decline, undo a decision,
  * or revise (archives the current revision and opens the next one as a draft).
  */
 export async function POST(request: Request, context: RouteContext) {
@@ -57,6 +58,14 @@ export async function POST(request: Request, context: RouteContext) {
       const updated = await auth.db.update(projectProposals).set({ status: target, decidedAt, updatedBy: auth.user.email, updatedAt: now })
         .where(unchanged).returning({ projectId: projectProposals.projectId });
       if (!updated.length) return conflict();
+      if (action === "approve") {
+        // Approval turns the bid into an install job (I-2026-0001). A second approval after an undo keeps the same job.
+        const [project] = await auth.db.select({ organizationId: projects.organizationId }).from(projects).where(eq(projects.id, projectId)).limit(1);
+        if (project?.organizationId) {
+          const { job } = await ensureInstallJob(auth.db, { projectId, organizationId: project.organizationId, createdBy: auth.user.email, proposalRevision: row.revision });
+          return Response.json({ ok: true, status: target, installNumber: job.number });
+        }
+      }
     }
     return Response.json({ ok: true, status: target });
   } catch (error) { return apiError(error); }

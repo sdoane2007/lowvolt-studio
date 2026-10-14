@@ -66,7 +66,7 @@ const money = (value: number | null) => value == null ? "—" : value.toLocaleSt
 
 const ACTION_BUTTONS: Record<ProposalAction, { label: string; confirm?: string; secondary?: boolean }> = {
   send: { label: "Mark as sent", confirm: "Mark this proposal as sent to the customer? Its prices are frozen and it is locked. Later changes need a revision." },
-  approve: { label: "Customer approved" },
+  approve: { label: "Customer approved", confirm: "Mark this proposal as approved by the customer? This also creates the install job." },
   decline: { label: "Customer declined", secondary: true },
   undo: { label: "Back to waiting on customer", secondary: true },
   revise: { label: "Create revision", confirm: "Start a new revision? This one is kept in the history exactly as it was sent, and the new revision opens as an editable draft.", secondary: true },
@@ -174,9 +174,10 @@ export function ProposalClient({ projectId }: { projectId: string }) {
     try {
       // Unsaved edits (or a proposal never saved) are saved first so the frozen copy matches what is on screen.
       if (action === "send" && (dirty || !proposal.updatedAt) && !await save()) return;
-      await sendJson(`/api/projects/${projectId}/proposal/status`, "POST", { action, pricing: action === "send" ? pricing : undefined }, "The proposal status could not be changed.");
+      const result = await sendJson(`/api/projects/${projectId}/proposal/status`, "POST", { action, pricing: action === "send" ? pricing : undefined }, "The proposal status could not be changed.");
       await load();
-      setMessage(action === "revise" ? `Revision ${lifecycle.revision + 1} started. The earlier version is in the history below.` : ACTION_DONE[action]);
+      setMessage(action === "revise" ? `Revision ${lifecycle.revision + 1} started. The earlier version is in the history below.`
+        : action === "approve" && typeof result.installNumber === "string" ? `Proposal approved. Install job ${result.installNumber} is ready on the project's Install tab.` : ACTION_DONE[action]);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The proposal status could not be changed."); }
     finally { setActing(false); }
   }

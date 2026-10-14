@@ -3,6 +3,7 @@ import { customerSites, customers, organizationMembers, organizations, prints, p
 import { apiError, requireApiUser } from "@/app/lib/api";
 import { canEdit, canViewPricing, isProjectRole, type ProjectRole } from "@/app/lib/access";
 import { proposalSummaries } from "@/app/lib/proposal-server";
+import { installSummaries } from "@/app/lib/install-server";
 import { cleanCustomer, customerProblem, findCustomerByName, type CustomerInput } from "@/app/lib/customers";
 import { findWorkspaceCustomer, resolveJobSite, workspaceCustomerNames } from "@/app/lib/customers-server";
 
@@ -51,7 +52,8 @@ export async function GET() {
     const rows = [...byId.values()].sort((left, right) => right.updatedAt - left.updatedAt);
     // Proposal status and frozen totals, only for roles that can see pricing.
     const proposals = await proposalSummaries(context.db, rows.filter((row) => isProjectRole(row.role) && canViewPricing(row.role)).map((row) => row.id));
-    return Response.json({ projects: rows.map((row) => ({ ...row, customerName: row.customerName ?? "", printCount: Number(row.printCount), memberCount: Number(row.memberCount), proposal: proposals.get(row.id) ?? null })) });
+    const installs = await installSummaries(context.db, rows.map((row) => row.id));
+    return Response.json({ projects: rows.map((row) => ({ ...row, customerName: row.customerName ?? "", printCount: Number(row.printCount), memberCount: Number(row.memberCount), proposal: proposals.get(row.id) ?? null, install: installs.get(row.id) ?? null })) });
   } catch (error) { return apiError(error); }
 }
 

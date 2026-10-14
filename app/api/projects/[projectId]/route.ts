@@ -3,6 +3,7 @@ import { customerSites, organizationMembers, organizations, prints, projectMembe
 import { apiError, getProjectRole, requireApiUser } from "@/app/lib/api";
 import { canEdit, canEditSystemInfo, canViewPricing } from "@/app/lib/access";
 import { proposalSummaries } from "@/app/lib/proposal-server";
+import { findInstallJob } from "@/app/lib/install-server";
 import { findCustomerSite, findWorkspaceCustomer, projectCustomer, resolveJobSite } from "@/app/lib/customers-server";
 
 type RouteContext = { params: Promise<{ projectId: string }> };
@@ -38,7 +39,8 @@ export async function GET(request: Request, context: RouteContext) {
     }));
     // The job page shows the proposal's number and status; only roles that can see pricing get it.
     const proposal = !requestedPrintId && project.organizationId && canViewPricing(role) ? (await proposalSummaries(auth.db, [projectId])).get(projectId) ?? null : null;
-    return Response.json({ proposal, project: { ...projectDetails, customer, companyLogoUrl: organization?.logoStorageKey ? `/api/workspaces/${organization.id}/logo?v=${organization.updatedAt}` : null }, role, currentUserEmail: auth.user.email, members, prints: projectPrints });
+    const installJob = requestedPrintId ? null : await findInstallJob(auth.db, projectId);
+    return Response.json({ proposal, installJob, project: { ...projectDetails, customer, companyLogoUrl: organization?.logoStorageKey ? `/api/workspaces/${organization.id}/logo?v=${organization.updatedAt}` : null }, role, currentUserEmail: auth.user.email, members, prints: projectPrints });
   } catch (error) { return apiError(error); }
 }
 
