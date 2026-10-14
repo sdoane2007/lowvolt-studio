@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { ProductUser } from "../lib/firebase-auth";
 import { InstallAppButton } from "./install-app-button";
+import { ThemeToggle } from "./theme-toggle";
 
 export type AppSection = "projects" | "customers" | "proposals" | "installs" | "service" | "price-book" | "team";
 
@@ -40,6 +41,7 @@ export function AppHeader({ user, active = "projects" }: { user: ProductUser; ac
         </nav>
         <div className="app-account">
           <InstallAppButton />
+          <ThemeToggle />
           <div className="app-account-copy"><strong>{user.displayName}</strong><span>{user.email}</span></div>
           <Link href="/team" className="avatar" aria-label="Company and users">{initials}</Link>
           <form action="/api/auth/logout" method="post">

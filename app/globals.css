@@ -997,3 +997,7 @@ a.avatar { text-decoration: none; }
 .customer-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
 .customer-mode button { min-height: 38px; border: 1px solid #c9d5df; border-radius: 8px; background: #fff; color: #3d5466; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
 .customer-mode button[aria-pressed="true"] { border-color: var(--blue); background: #e8f3ff; color: #075f9f; }
+
+/* Light / dark switch in the header */
+.theme-toggle { display: inline-grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border: 1px solid #23476a; border-radius: 50%; background: transparent; color: #b9cde0; cursor: pointer; }
+.theme-toggle:hover { color: #fff; border-color: #3d6b94; }
