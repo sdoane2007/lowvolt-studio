@@ -72,7 +72,10 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
   const deviceMoveFrame = useRef<number | null>(null);
   const deviceMovePoint = useRef<{ id: string; x: number; y: number } | null>(null);
   const markerDrag = useRef<{ kind: "door" | "photo"; id: string; pointerId: number; x: number; y: number; originX: number; originY: number; active: boolean; memberOrigins?: Record<string, { x: number; y: number }> } | null>(null);
-  const fovDrag = useRef<{ id: string; head: FovHeadNumber; pointerId: number } | null>(null);
+  const fovDrag = useRef<{ id: string; head: FovHeadNumber; pointerId: number; origin: Partial<Placement> } | null>(null);
+  // Touch bookkeeping: a second finger means pan/pinch, never a drag; a tap on an unselected item selects it.
+  const activeTouches = useRef(new Set<number>());
+  const touchTap = useRef<{ pointerId: number; x: number; y: number; kind: "device" | "door" | "photo"; id: string } | null>(null);
   const cropDrag = useRef<{ startX: number; startY: number; clientX: number; clientY: number } | null>(null);
   const cropFrame = useRef<number | null>(null);
   const wallDrag = useRef<{ pointerId: number; x1: number; y1: number } | null>(null);
@@ -107,6 +110,7 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
   const [movingId, setMovingId] = useState<string | null>(null);
   const [movingMarkerId, setMovingMarkerId] = useState<string | null>(null);
+  const [expandedPopoverId, setExpandedPopoverId] = useState<string | null>(null);
   const [activeFovHead, setActiveFovHead] = useState<FovHeadNumber>(1);
   const [activeSystem, setActiveSystem] = useState("access");
   const [mobileTypeId, setMobileTypeId] = useState("");
@@ -212,6 +216,43 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
     void load();
     return () => { disposed = true; controller.abort(); imageRef.current?.close(); imageRef.current = null; void pdfRef.current?.destroy(); pdfRef.current = null; };
   }, [printId, projectId]);
+
+  useEffect(() => {
+    const touches = activeTouches.current;
+    const down = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") return;
+      touches.add(event.pointerId);
+      if (touches.size < 2) return;
+      // A second finger turns the gesture into pan/pinch: undo anything the first finger started dragging.
+      touchTap.current = null;
+      const device = deviceDrag.current;
+      if (device) {
+        if (deviceMoveFrame.current !== null) { window.cancelAnimationFrame(deviceMoveFrame.current); deviceMoveFrame.current = null; }
+        deviceMovePoint.current = null;
+        if (device.active) setPlacements((items) => items.map((item) => item.id === device.id ? { ...item, x: device.originX, y: device.originY } : item));
+        deviceDrag.current = null; setMovingId(null);
+      }
+      const marker = markerDrag.current;
+      if (marker) {
+        if (marker.active && marker.kind === "door") {
+          setDoorPackages((items) => items.map((item) => item.id === marker.id ? { ...item, x: marker.originX, y: marker.originY } : item));
+          setPlacements((items) => items.map((item) => marker.memberOrigins?.[item.id] ? { ...item, ...marker.memberOrigins[item.id] } : item));
+        } else if (marker.active) setPhotos((items) => items.map((item) => item.id === marker.id ? { ...item, x: marker.originX, y: marker.originY } : item));
+        markerDrag.current = null; setMovingMarkerId(null);
+      }
+      const fov = fovDrag.current;
+      if (fov) { setPlacements((items) => items.map((item) => item.id === fov.id ? { ...item, ...fov.origin } : item)); fovDrag.current = null; }
+    };
+    const up = (event: PointerEvent) => { if (event.pointerType === "touch") touches.delete(event.pointerId); };
+    window.addEventListener("pointerdown", down, { capture: true });
+    window.addEventListener("pointerup", up, { capture: true });
+    window.addEventListener("pointercancel", up, { capture: true });
+    return () => {
+      window.removeEventListener("pointerdown", down, { capture: true });
+      window.removeEventListener("pointerup", up, { capture: true });
+      window.removeEventListener("pointercancel", up, { capture: true });
+    };
+  }, [setDoorPackages, setPhotos, setPlacements]);
 
   useEffect(() => () => {
     if (deviceMoveFrame.current !== null) window.cancelAnimationFrame(deviceMoveFrame.current);
@@ -608,6 +649,11 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
   function startPan(event: ReactPointerEvent<HTMLDivElement>) {
     if (setupStep || mode === "measure" || drawingFovWall || (event.button !== 0 && event.button !== 1)) return;
     event.preventDefault();
+    if (event.pointerType === "touch") {
+      // Touches on unselected devices land here so they can pan/pinch; remember the target to select it on a tap.
+      const hit = stagePointers.current.size === 0 ? (event.target as HTMLElement).closest<HTMLElement>("[data-placement-id],[data-door-package-id],[data-photo-id]") : null;
+      touchTap.current = hit ? { pointerId: event.pointerId, x: event.clientX, y: event.clientY, kind: hit.dataset.placementId ? "device" : hit.dataset.doorPackageId ? "door" : "photo", id: hit.dataset.placementId || hit.dataset.doorPackageId || hit.dataset.photoId || "" } : null;
+    }
     setSelectedId(null); setSelectedDoorPackageId(null); setSelectedPhotoId(null); setWallDraft(null);
     event.currentTarget.setPointerCapture(event.pointerId);
     if (event.pointerType === "touch") {
@@ -630,6 +676,8 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
     panDrag.current = { x: event.clientX, y: event.clientY, originX: pan.x, originY: pan.y };
   }
   function movePan(event: ReactPointerEvent<HTMLDivElement>) {
+    const tap = touchTap.current;
+    if (tap && tap.pointerId === event.pointerId && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) >= 10) touchTap.current = null;
     if (event.pointerType === "touch" && stagePointers.current.has(event.pointerId)) {
       stagePointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
       const pinch = pinchDrag.current;
@@ -652,12 +700,28 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
   }
   function endStagePointer(event: ReactPointerEvent<HTMLDivElement>) {
     stagePointers.current.delete(event.pointerId);
+    const tap = touchTap.current;
+    if (tap && tap.pointerId === event.pointerId) {
+      touchTap.current = null;
+      if (event.type === "pointerup" && stagePointers.current.size === 0) selectTapped(tap);
+    }
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
     if (stagePointers.current.size < 2) pinchDrag.current = null;
     panDrag.current = null;
   }
+  function selectTapped(tap: { kind: "device" | "door" | "photo"; id: string }) {
+    setMode("select"); setDrawingFovWall(false); setWallDraft(null);
+    if (tap.kind === "device") {
+      const placement = placements.find((item) => item.id === tap.id);
+      if (!placement) return;
+      setActiveFovHead(1); setSelectedId(placement.id); setSelectedPhotoId(null); setSelectedDoorPackageId(placement.doorPackageId || null);
+    } else if (tap.kind === "door") { setSelectedDoorPackageId(tap.id); setSelectedId(null); setSelectedPhotoId(null); }
+    else { setSelectedPhotoId(tap.id); setSelectedId(null); setSelectedDoorPackageId(null); }
+  }
   function startDevicePointer(event: ReactPointerEvent<HTMLButtonElement>, placement: Placement) {
     if (event.button !== 0) return;
+    // On touch, only an already-selected device can be dragged; anything else (or a second finger) pans/pinches the print.
+    if (event.pointerType === "touch" && (activeTouches.current.size > 1 || selectedId !== placement.id)) return;
     event.preventDefault(); event.stopPropagation();
     setMode("select");
     if (selectedId !== placement.id) { setActiveFovHead(1); setDrawingFovWall(false); setWallDraft(null); }
@@ -671,7 +735,7 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
     if (!dragging || dragging.pointerId !== event.pointerId) return;
     event.stopPropagation();
     if (!dragging.active) {
-      if (Math.hypot(event.clientX - dragging.x, event.clientY - dragging.y) < 5) return;
+      if (Math.hypot(event.clientX - dragging.x, event.clientY - dragging.y) < (event.pointerType === "touch" ? 10 : 5)) return;
       dragging.active = true;
       setMovingId(dragging.id);
     }
@@ -699,6 +763,8 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
   }
   function startMarkerPointer(event: ReactPointerEvent<HTMLButtonElement>, kind: "door" | "photo", marker: DoorPackage | PrintPhoto) {
     if (event.button !== 0) return;
+    const markerSelected = kind === "door" ? selectedDoorPackageId === marker.id && !selectedId : selectedPhotoId === marker.id;
+    if (event.pointerType === "touch" && (activeTouches.current.size > 1 || !markerSelected)) return;
     event.preventDefault(); event.stopPropagation(); setMode("select");
     if (kind === "door") { setSelectedDoorPackageId(marker.id); setSelectedId(null); setSelectedPhotoId(null); }
     else { setSelectedPhotoId(marker.id); setSelectedId(null); setSelectedDoorPackageId(null); }
@@ -719,7 +785,7 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
     const drag = markerDrag.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     event.preventDefault(); event.stopPropagation();
-    if (!drag.active) { if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return; drag.active = true; setMovingMarkerId(drag.id); }
+    if (!drag.active) { if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < (event.pointerType === "touch" ? 10 : 5)) return; drag.active = true; setMovingMarkerId(drag.id); }
     const point = markerPoint(event); if (!point) return;
     if (drag.kind === "door") {
       const dx = point.x - drag.originX, dy = point.y - drag.originY;
@@ -738,9 +804,10 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
   }
   function startFovDrag(event: ReactPointerEvent<HTMLButtonElement>, placement: Placement, head: FovHeadNumber) {
     if (!editable || event.button !== 0) return;
+    if (event.pointerType === "touch" && activeTouches.current.size > 1) return;
     event.preventDefault(); event.stopPropagation();
     setActiveFovHead(head);
-    fovDrag.current = { id: placement.id, head, pointerId: event.pointerId };
+    fovDrag.current = { id: placement.id, head, pointerId: event.pointerId, origin: head === 2 ? { fov2Rotation: placement.fov2Rotation, fov2Range: placement.fov2Range } : { fovRotation: placement.fovRotation, fovRange: placement.fovRange } };
     event.currentTarget.setPointerCapture(event.pointerId);
   }
   function moveFovDrag(event: ReactPointerEvent<HTMLButtonElement>) {
@@ -1174,7 +1241,7 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
             })}
             {printPhotos.map((photo) => {
               const photoSize = clamp(54 * viewScale, 30, 120);
-              return <button key={photo.id} type="button" aria-label={`Open photo ${photo.title}`} className={`print-photo-marker ${selectedPhotoId === photo.id ? "selected" : ""} ${movingMarkerId === photo.id ? "moving" : ""}`} style={{ left: (photo.x - cropPixels.x) * viewScale, top: (photo.y - cropPixels.y) * viewScale, width: photoSize, height: photoSize }} onClick={(event) => { event.stopPropagation(); setSelectedPhotoId(photo.id); setSelectedId(null); setSelectedDoorPackageId(null); }} onPointerDown={(event) => startMarkerPointer(event, "photo", photo)} onPointerMove={moveMarker} onPointerUp={endMarker} onPointerCancel={endMarker}>
+              return <button key={photo.id} type="button" data-photo-id={photo.id} aria-label={`Open photo ${photo.title}`} className={`print-photo-marker ${selectedPhotoId === photo.id ? "selected" : ""} ${movingMarkerId === photo.id ? "moving" : ""}`} style={{ left: (photo.x - cropPixels.x) * viewScale, top: (photo.y - cropPixels.y) * viewScale, width: photoSize, height: photoSize }} onClick={(event) => { event.stopPropagation(); setSelectedPhotoId(photo.id); setSelectedId(null); setSelectedDoorPackageId(null); }} onPointerDown={(event) => startMarkerPointer(event, "photo", photo)} onPointerMove={moveMarker} onPointerUp={endMarker} onPointerCancel={endMarker}>
                 <Image src={photo.url} alt="" fill sizes="80px" draggable={false} unoptimized /><span>📷</span>{showDeviceLabels && <em>{photo.title}</em>}
               </button>;
             })}
@@ -1183,7 +1250,7 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
               if (!catalog) return null;
               const deviceSize = clamp(58 * (placement.iconScale || 100) / 100 * viewScale, MIN_RENDERED_ICON_SIZE, 180);
               const statusDetails = deviceInstallStatusDetails[placement.installStatus];
-              return <button key={placement.id} type="button" aria-label={`Select ${placement.label}. Status: ${statusDetails.label}`} className={`placed-device status-${placement.installStatus.toLowerCase().replace("_", "-")} ${selectedId === placement.id ? "selected" : ""} ${movingId === placement.id ? "moving" : ""}`} style={{ left: (placement.x - cropPixels.x) * viewScale, top: (placement.y - cropPixels.y) * viewScale, width: deviceSize, height: deviceSize }} onClick={(event) => { event.stopPropagation(); setMode("select"); if (selectedId !== placement.id) setActiveFovHead(1); setSelectedId(placement.id); }} onPointerDown={(event) => startDevicePointer(event, placement)} onPointerMove={moveDevice} onPointerUp={endDevicePointer} onPointerCancel={endDevicePointer}>
+              return <button key={placement.id} type="button" data-placement-id={placement.id} aria-label={`Select ${placement.label}. Status: ${statusDetails.label}`} className={`placed-device status-${placement.installStatus.toLowerCase().replace("_", "-")} ${selectedId === placement.id ? "selected" : ""} ${movingId === placement.id ? "moving" : ""}`} style={{ left: (placement.x - cropPixels.x) * viewScale, top: (placement.y - cropPixels.y) * viewScale, width: deviceSize, height: deviceSize }} onClick={(event) => { event.stopPropagation(); setMode("select"); if (selectedId !== placement.id) setActiveFovHead(1); setSelectedId(placement.id); }} onPointerDown={(event) => startDevicePointer(event, placement)} onPointerMove={moveDevice} onPointerUp={endDevicePointer} onPointerCancel={endDevicePointer}>
                 <Image src={photoForPlacement(placement)} alt={`${placement.manufacturer || catalog.type.name} ${placement.model || catalog.subtype.name}`} fill sizes="80px" draggable={false} unoptimized /><span className="device-status-dot" style={{ backgroundColor: statusDetails.color }} title={statusDetails.label} />{showDeviceLabels && <em>{placement.label}</em>}
               </button>;
             })}
@@ -1206,7 +1273,7 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
           </>}
         </div>
         {setupStep && <div className="setup-hint">{setupStep === "crop" ? "Drag a box around the area to keep. Hold at any edge to auto-scroll." : scalePoints.length < 2 ? `Click ${scalePoints.length ? "the second" : "the first"} end of a known measurement.` : "Enter the real distance in feet, then finish setup."}{error && <b>{error}</b>}</div>}
-        {!setupStep && <div className="canvas-hint">{mode === "measure" ? "Click the start, every turn, and the end of the cable path · Use Undo point to correct the route" : editable ? "Drag a device from the library onto the print · Drag blank areas to move the print · Pinch or use the mouse wheel to zoom" : role === "TECHNICIAN" ? "Select a device to update field status · Drag blank areas to move the print · Pinch to zoom" : "Select a device to review its field status · Drag blank areas to move the print · Pinch to zoom"}</div>}
+        {!setupStep && <div className="canvas-hint">{mode === "measure" ? "Click the start, every turn, and the end of the cable path · Use Undo point to correct the route" : editable ? "Drag a device from the library onto the print · Tap a device to select it, then drag it to move · Drag anywhere else to move the print · Pinch or use the mouse wheel to zoom" : role === "TECHNICIAN" ? "Select a device to update field status · Drag blank areas to move the print · Pinch to zoom" : "Select a device to review its field status · Drag blank areas to move the print · Pinch to zoom"}</div>}
         {mode === "measure" && !setupStep && <aside className="line-run-panel" aria-label="Line run measurement" onPointerDown={(event) => event.stopPropagation()}>
           <div className="line-run-panel-heading"><span><small>LINE RUN TOOL</small><b>{editingLineRunId ? "Edit measured run" : "Measure cable distance"}</b></span><button type="button" aria-label="Close line run tool" onClick={() => setMode("select")}>×</button></div>
           {!lineRunDraft ? <div className="line-run-empty"><b>Click the first point on the print</b><span>Continue clicking at every turn, then save the run. The default wire overage is {DEFAULT_LINE_RUN_OVERAGE}%.</span></div> : <>
@@ -1237,9 +1304,9 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
           {photoError && <small className="custom-image-error">{photoError}</small>}
           {canManagePhotos && <button type="button" className="delete-device" onClick={() => void deletePhoto(selectedPhoto.id)}>Delete photo</button>}
         </div>}
-        {selected && selectedCatalog?.subtype.fov && !setupStep && editable && <div className="device-popover fov-popover" style={fovPopupStyle} role="dialog" aria-label={`Adjust FOV for ${selected.label}`} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+        {selected && selectedCatalog?.subtype.fov && !setupStep && editable && <div className={`device-popover fov-popover ${expandedPopoverId === selected.id ? "expanded" : "compact"}`} style={fovPopupStyle} role="dialog" aria-label={`Adjust FOV for ${selected.label}`} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
           <div><Image src={photoForPlacement(selected)} alt="" width={34} height={34} unoptimized /><span><b>Adjust FOV · {selected.label}</b><small>{selectedCatalog.subtype.name}</small></span><button type="button" aria-label="Close FOV popup" onClick={() => { setSelectedId(null); setDrawingFovWall(false); setWallDraft(null); }}>×</button></div>
-          <DeviceStatusControl placement={selected} canUpdate={canUpdateStatus} saving={statusSaving === selected.id} error={statusError} onChange={(status) => void updateDeviceStatus(selected, status)} />
+          <DeviceStatusControl placement={selected} canUpdate={canUpdateStatus} saving={statusSaving === selected.id} error={statusError} onChange={(status) => void updateDeviceStatus(selected, status)} /><button type="button" className="popover-expand-toggle" aria-expanded={expandedPopoverId === selected.id} onClick={() => setExpandedPopoverId(expandedPopoverId === selected.id ? null : selected.id)}>{expandedPopoverId === selected.id ? "Show less" : "Show details"}</button>
           {selected.typeId === "camera" && <CameraPreview key={`${selected.id}:${selected.manufacturer}:${selected.model}:${activeFovHead}`} manufacturer={selected.manufacturer} model={selected.model} label={selected.label} angle={getFovHead(selected, selectedHasDualFov ? activeFovHead : 1).angle} distance={getFovHead(selected, selectedHasDualFov ? activeFovHead : 1).range} head={selectedHasDualFov ? activeFovHead : undefined} panoramic={selected.subtypeId.includes("fisheye") || selected.subtypeId.includes("multisensor") || selected.subtypeId.includes("thermal") || getFovHead(selected, selectedHasDualFov ? activeFovHead : 1).angle >= 180} onApply={editable ? (angle, distance) => { updateSelectedFov(selectedHasDualFov ? activeFovHead : 1, "angle", angle); updateSelectedFov(selectedHasDualFov ? activeFovHead : 1, "range", distance); } : undefined} />}
           <DevicePhotoSection photos={photos.filter((item) => item.targetDeviceId === selected.id)} canAdd={canManagePhotos} onAdd={() => openPhotoDialog(selected.id)} onOpen={(photoId) => { setSelectedPhotoId(photoId); setSelectedId(null); }} />
           <div className="fov-quick">
@@ -1264,9 +1331,9 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
           </div></details>
           {(selected.typeId === "patch-panel" || selected.typeId === "data-jack") && <label>Quantity<input aria-label="Device quantity" type="number" min="1" max="10000" step="1" value={deviceQuantity(selected)} onChange={event => updateSelected({ quantity: Math.max(1, Math.min(10000, Math.floor(Number(event.target.value)))) })} /></label>}<DeviceWireFields quantity={deviceQuantity(selected)} value={selected.wireEstimate} onChange={wireEstimate => updateSelected({ wireEstimate })} measuredRuns={savedSetup.pixelsPerFoot ? lineRuns.map(run => ({ id: run.id, name: run.name, feet: lineRunDistance(run.points, savedSetup.pixelsPerFoot!) })) : []} /><details className="device-details"><summary>Device details & icon size</summary><label>Device ID<input value={selected.label} onChange={(event) => updateSelected({ label: event.target.value })} /></label><label>Location name<input aria-label="Device location name" value={selected.locationName || ""} maxLength={120} disabled={!editable} placeholder="Room or area; blank uses door package location" onChange={event => updateSelected({ locationName: event.target.value })} /></label><label>Door package<select value={selected.doorPackageId || ""} onChange={(event) => assignSelectedToDoorPackage(event.target.value)}><option value="">Not grouped</option>{doorPackages.map((doorPackage) => <option key={doorPackage.id} value={doorPackage.id}>{doorPackage.label} · {doorPackage.name}</option>)}</select></label><label className="device-size-control"><span>Icon size <b>{selected.iconScale}%</b></span><input aria-label="Device icon size" type="range" min={MIN_ICON_SCALE} max={MAX_ICON_SCALE} step="10" value={selected.iconScale} disabled={!editable} onChange={(event) => updateSelected({ iconScale: Number(event.target.value) })} /></label><div className="device-popover-row"><label>Manufacturer<select value={selected.manufacturer} onChange={(event) => updateSelected({ manufacturer: event.target.value, model: "" })}><option value="">Select manufacturer</option>{selectedProducts.map((option) => <option key={option.manufacturer} value={option.manufacturer}>{option.manufacturer}</option>)}</select></label><label>Model<select value={selected.model} onChange={(event) => updateSelected({ model: event.target.value })} disabled={!selected.manufacturer}><option value="">Select model</option>{selectedModels.map((model) => <option key={model} value={model}>{model}</option>)}</select></label></div><button className="delete-device" onClick={() => deleteDevice(selected)}>Delete device</button></details>
         </div>}
-        {selected && selectedCatalog && !selectedCatalog.subtype.fov && !setupStep && editable && <div className="device-popover" role="dialog" aria-label={`${selected.label} device settings`} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+        {selected && selectedCatalog && !selectedCatalog.subtype.fov && !setupStep && editable && <div className={`device-popover ${expandedPopoverId === selected.id ? "expanded" : "compact"}`} role="dialog" aria-label={`${selected.label} device settings`} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
           <div><Image src={photoForPlacement(selected)} alt="" width={48} height={48} unoptimized /><span><b>{selected.label}</b><small>{selectedCatalog.subtype.name}</small></span><button onClick={() => setSelectedId(null)}>×</button></div>
-          <DeviceStatusControl placement={selected} canUpdate={canUpdateStatus} saving={statusSaving === selected.id} error={statusError} onChange={(status) => void updateDeviceStatus(selected, status)} />
+          <DeviceStatusControl placement={selected} canUpdate={canUpdateStatus} saving={statusSaving === selected.id} error={statusError} onChange={(status) => void updateDeviceStatus(selected, status)} /><button type="button" className="popover-expand-toggle" aria-expanded={expandedPopoverId === selected.id} onClick={() => setExpandedPopoverId(expandedPopoverId === selected.id ? null : selected.id)}>{expandedPopoverId === selected.id ? "Show less" : "Show details"}</button>
           {selected.typeId === "camera" && <CameraPreview key={`${selected.id}:${selected.manufacturer}:${selected.model}:${activeFovHead}`} manufacturer={selected.manufacturer} model={selected.model} label={selected.label} angle={getFovHead(selected, selectedHasDualFov ? activeFovHead : 1).angle} distance={getFovHead(selected, selectedHasDualFov ? activeFovHead : 1).range} head={selectedHasDualFov ? activeFovHead : undefined} panoramic={selected.subtypeId.includes("fisheye") || selected.subtypeId.includes("multisensor") || selected.subtypeId.includes("thermal") || getFovHead(selected, selectedHasDualFov ? activeFovHead : 1).angle >= 180} onApply={editable ? (angle, distance) => { updateSelectedFov(selectedHasDualFov ? activeFovHead : 1, "angle", angle); updateSelectedFov(selectedHasDualFov ? activeFovHead : 1, "range", distance); } : undefined} />}
           <DevicePhotoSection photos={photos.filter((item) => item.targetDeviceId === selected.id)} canAdd={canManagePhotos} onAdd={() => openPhotoDialog(selected.id)} onOpen={(photoId) => { setSelectedPhotoId(photoId); setSelectedId(null); }} />
           <label>Device ID<input value={selected.label} onChange={(event) => updateSelected({ label: event.target.value })} /></label><label>Location name<input aria-label="Device location name" value={selected.locationName || ""} maxLength={120} disabled={!editable} placeholder="Room or area; blank uses door package location" onChange={event => updateSelected({ locationName: event.target.value })} /></label>
@@ -1276,9 +1343,9 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
           {(selected.typeId === "patch-panel" || selected.typeId === "data-jack") && <label>Quantity<input aria-label="Device quantity" type="number" min="1" max="10000" step="1" value={deviceQuantity(selected)} onChange={event => updateSelected({ quantity: Math.max(1, Math.min(10000, Math.floor(Number(event.target.value)))) })} /></label>}<DeviceWireFields quantity={deviceQuantity(selected)} value={selected.wireEstimate} onChange={wireEstimate => updateSelected({ wireEstimate })} measuredRuns={savedSetup.pixelsPerFoot ? lineRuns.map(run => ({ id: run.id, name: run.name, feet: lineRunDistance(run.points, savedSetup.pixelsPerFoot!) })) : []} />
           <button className="delete-device" onClick={() => deleteDevice(selected)}>Delete device</button>
         </div>}
-        {selected && selectedCatalog && !setupStep && !editable && <div className="device-popover field-status-popover" role="dialog" aria-label={`${selected.label} field status`} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+        {selected && selectedCatalog && !setupStep && !editable && <div className={`device-popover field-status-popover ${expandedPopoverId === selected.id ? "expanded" : "compact"}`} role="dialog" aria-label={`${selected.label} field status`} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
           <div><Image src={photoForPlacement(selected)} alt="" width={48} height={48} unoptimized /><span><b>{selected.label}</b><small>{selectedCatalog.subtype.name}</small></span><button type="button" aria-label="Close device status" onClick={() => { setSelectedId(null); setStatusError(""); }}>×</button></div>
-          <DeviceStatusControl placement={selected} canUpdate={canUpdateStatus} saving={statusSaving === selected.id} error={statusError} onChange={(status) => void updateDeviceStatus(selected, status)} />
+          <DeviceStatusControl placement={selected} canUpdate={canUpdateStatus} saving={statusSaving === selected.id} error={statusError} onChange={(status) => void updateDeviceStatus(selected, status)} /><button type="button" className="popover-expand-toggle" aria-expanded={expandedPopoverId === selected.id} onClick={() => setExpandedPopoverId(expandedPopoverId === selected.id ? null : selected.id)}>{expandedPopoverId === selected.id ? "Show less" : "Show details"}</button>
           {selected.typeId === "camera" && <CameraPreview key={`${selected.id}:${selected.manufacturer}:${selected.model}:${activeFovHead}`} manufacturer={selected.manufacturer} model={selected.model} label={selected.label} angle={getFovHead(selected, selectedHasDualFov ? activeFovHead : 1).angle} distance={getFovHead(selected, selectedHasDualFov ? activeFovHead : 1).range} head={selectedHasDualFov ? activeFovHead : undefined} panoramic={selected.subtypeId.includes("fisheye") || selected.subtypeId.includes("multisensor") || selected.subtypeId.includes("thermal") || getFovHead(selected, selectedHasDualFov ? activeFovHead : 1).angle >= 180} onApply={editable ? (angle, distance) => { updateSelectedFov(selectedHasDualFov ? activeFovHead : 1, "angle", angle); updateSelectedFov(selectedHasDualFov ? activeFovHead : 1, "range", distance); } : undefined} />}
           <DevicePhotoSection photos={photos.filter((item) => item.targetDeviceId === selected.id)} canAdd={canManagePhotos} onAdd={() => openPhotoDialog(selected.id)} onOpen={(photoId) => { setSelectedPhotoId(photoId); setSelectedId(null); }} />
           <div className="field-device-details"><span>{selected.manufacturer || "Manufacturer not selected"}</span><b>{selected.model || selectedCatalog.subtype.name}</b>{role === "VIEWER" && <small>View-only access</small>}</div>
