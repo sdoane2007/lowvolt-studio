@@ -236,6 +236,52 @@ export const installJobs = sqliteTable("install_jobs", {
   completedAt: integer("completed_at"),
 }, table => [index("idx_install_jobs_organization").on(table.organizationId)]);
 
+// Service calls. They stand alone under a customer and site and never need a project.
+export const serviceTickets = sqliteTable("service_tickets", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  customerId: text("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+  siteId: text("site_id").references(() => customerSites.id, { onDelete: "set null" }),
+  number: text("number").notNull(),
+  title: text("title").notNull(),
+  problem: text("problem").notNull().default(""),
+  // The device on the prints this call is about (its ID, such as CAM-12), if any.
+  deviceLabel: text("device_label").notNull().default(""),
+  // OPEN, SCHEDULED, IN_PROGRESS, RETURN_TRIP, COMPLETED
+  status: text("status").notNull().default("OPEN"),
+  priority: text("priority").notNull().default("NORMAL"),
+  billing: text("billing").notNull().default("BILLABLE"),
+  scheduledDate: text("scheduled_date"),
+  techEmailsJson: text("tech_emails_json").notNull().default("[]"),
+  resolution: text("resolution").notNull().default(""),
+  partsJson: text("parts_json").notNull().default("[]"),
+  timeJson: text("time_json").notNull().default("[]"),
+  tripCharge: real("trip_charge"),
+  // Labor rate when the ticket was opened, so later rate changes do not reprice old calls.
+  laborRate: real("labor_rate"),
+  returnReason: text("return_reason").notNull().default(""),
+  returnDate: text("return_date"),
+  returnTrips: integer("return_trips").notNull().default(0),
+  createdBy: text("created_by").notNull().references(() => users.email),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+  completedAt: integer("completed_at"),
+  // Set when the customer signs; a signed ticket is a record and is locked.
+  signedAt: integer("signed_at"),
+}, table => [index("idx_service_tickets_organization").on(table.organizationId), index("idx_service_tickets_customer").on(table.customerId)]);
+
+// Customer sign-off on a completed service ticket. The signature image lives in file storage.
+export const ticketSignatures = sqliteTable("ticket_signatures", {
+  id: text("id").primaryKey(),
+  ticketId: text("ticket_id").notNull().references(() => serviceTickets.id, { onDelete: "cascade" }),
+  signerName: text("signer_name").notNull(),
+  storageKey: text("storage_key").notNull(),
+  capturedBy: text("captured_by").notNull().references(() => users.email),
+  signedAt: integer("signed_at").notNull(),
+  userAgent: text("user_agent").notNull().default(""),
+  ipAddress: text("ip_address").notNull().default(""),
+}, table => [index("idx_ticket_signatures_ticket").on(table.ticketId)]);
+
 // Earlier revisions of a proposal, archived when a new revision is started.
 export const proposalRevisions = sqliteTable(
   "proposal_revisions",

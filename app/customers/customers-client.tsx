@@ -5,6 +5,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import type { ProjectRole } from "@/app/lib/access";
 import { customerSummary, searchCustomers, type Customer, type CustomerInput } from "@/app/lib/customers";
 import { siteLabel, type CustomerSite, type CustomerSiteInput } from "@/app/lib/customer-sites";
+import { TICKET_STATUS_LABELS, type TicketStatus } from "@/app/lib/service-tickets";
 
 type Workspace = { id: string; name: string; role: ProjectRole };
 type Job = { id: string; siteId: string | null; name: string; siteName: string; address: string; status: string; createdAt: number; updatedAt: number };
@@ -100,6 +101,8 @@ export function CustomersClient() {
 function CustomerDetail({ workspaceId, customer, canManage, onBack, onEdit, onChanged }: { workspaceId: string; customer: Customer; canManage: boolean; onBack: () => void; onEdit: () => void; onChanged: (customer: Customer) => void }) {
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [sites, setSites] = useState<CustomerSite[]>([]);
+  const [tickets, setTickets] = useState<{ id: string; number: string; title: string; status: TicketStatus; siteId: string | null; siteName: string; createdAt: number; deviceLabel: string }[]>([]);
+  const [canOpenCalls, setCanOpenCalls] = useState(false);
   const [editingSite, setEditingSite] = useState<CustomerSite | "new" | null>(null);
   const [showArchivedSites, setShowArchivedSites] = useState(false);
   const [unassigned, setUnassigned] = useState<ProjectSummary[]>([]);
@@ -115,6 +118,11 @@ function CustomerDetail({ workspaceId, customer, canManage, onBack, onEdit, onCh
         canManage ? readJson(await fetch("/api/projects", { cache: "no-store" }), "Projects could not be loaded.") : Promise.resolve({ projects: [] }),
       ]);
       setJobs(detail.jobs); setSites(detail.sites || []);
+      // Service history for this customer. A failure here should not hide the rest of the page.
+      try {
+        const service = await readJson(await fetch(`/api/workspaces/${workspaceId}/tickets?customerId=${encodeURIComponent(customer.id)}`, { cache: "no-store" }), "Service calls could not be loaded.");
+        setTickets(service.tickets || []); setCanOpenCalls(Boolean(service.canCreate));
+      } catch { setTickets([]); }
       setUnassigned((list.projects as ProjectSummary[]).filter(project => project.organizationId === workspaceId && !project.customerId));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The customer could not be loaded."); setJobs([]); }
   }, [workspaceId, customer.id, canManage]);
@@ -153,6 +161,7 @@ function CustomerDetail({ workspaceId, customer, canManage, onBack, onEdit, onCh
   }
 
   const newProjectHref = `/dashboard?new=1&workspace=${encodeURIComponent(workspaceId)}&customer=${encodeURIComponent(customer.id)}`;
+  const newCallHref = `/service?new=1&workspace=${encodeURIComponent(workspaceId)}&customer=${encodeURIComponent(customer.id)}`;
   const shownSites = sites.filter(site => showArchivedSites || !site.archived);
   const archivedSiteCount = sites.filter(site => site.archived).length;
   const siteName = (id: string | null) => { const site = id ? sites.find(item => item.id === id) : null; return site ? siteLabel(site) : ""; };
@@ -182,12 +191,19 @@ function CustomerDetail({ workspaceId, customer, canManage, onBack, onEdit, onCh
       <div className="site-card-foot"><span>{site.jobCount} {site.jobCount === 1 ? "job" : "jobs"}</span>
         {canManage && <span>
           {!site.archived && !customer.archived && <Link className="print-duplicate" href={`${newProjectHref}&site=${encodeURIComponent(site.id)}`}>New project</Link>}
+          {!site.archived && !customer.archived && <Link className="print-duplicate" href={`${newCallHref}&site=${encodeURIComponent(site.id)}`}>Service call</Link>}
           <button type="button" className="print-duplicate" disabled={busy} onClick={() => setEditingSite(site)}>Edit</button>
           <button type="button" className="print-duplicate" disabled={busy} onClick={() => void toggleSiteArchived(site)}>{site.archived ? "Restore" : "Archive"}</button>
         </span>}
       </div>
     </article>)}</div> : <div className="panel-empty"><b>No sites yet</b>{canManage && !customer.archived ? "Add each building or location you work at. New projects are filed at a site automatically from their site name and address." : ""}</div>}
     {!!archivedSiteCount && <label className="price-book-check" style={{ marginTop: 8 }}><input type="checkbox" checked={showArchivedSites} onChange={event => setShowArchivedSites(event.target.checked)} /> Show {archivedSiteCount} archived {archivedSiteCount === 1 ? "site" : "sites"}</label>}
+
+    <div className="customer-section-head"><h3>Service calls</h3>{canOpenCalls && !customer.archived && <Link className="action-button secondary" href={newCallHref}>＋ New service call</Link>}</div>
+    {jobs == null ? null : tickets.length ? <div className="home-list customer-tickets">{tickets.map(ticket => <Link key={ticket.id} href={`/service/${workspaceId}/${ticket.id}`}>
+      <span className="home-list-main"><span className="proposal-list-top"><span className="ticket-chip" data-status={ticket.status}>{TICKET_STATUS_LABELS[ticket.status]}</span><em>{ticket.number}</em></span><b>{ticket.title}</b><small>{[ticket.siteName, ticket.deviceLabel].filter(Boolean).join(" · ") || "No site"}</small></span>
+      <span className="home-list-side"><small>{dateText(ticket.createdAt)}</small></span>
+    </Link>)}</div> : <div className="panel-empty"><b>No service calls yet</b>Service calls for this customer and their sites show up here.</div>}
 
     <h3 style={{ marginTop: 20 }}>Jobs</h3>
     {jobs == null ? <div className="loading-line" /> : jobs.length ? <div className="report-table-wrap"><table className="report-table">
