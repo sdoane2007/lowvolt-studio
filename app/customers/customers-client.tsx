@@ -66,7 +66,7 @@ export function CustomersClient() {
 
   return <div className="app-main">
     <div className="page-title-row">
-      <div><p className="page-kicker">Customers &amp; jobs</p><h1 className="page-title">Customers</h1><p className="page-subtitle">Every project is filed under a customer. Open a customer to see all of their jobs.</p></div>
+      <div><h1 className="page-title">Customers</h1></div>
       {canManage && <div className="page-actions"><button className="action-button" type="button" onClick={() => setEditing("new")}>＋ Add customer</button></div>}
     </div>
     {error && <div className="error-banner" role="alert">{error}</div>}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { canViewPricing, roleDetails, type ProjectRole } from "../lib/access";
+import { canViewPricing, type ProjectRole } from "../lib/access";
 import { PROPOSAL_STATUS_LABELS, daysSince, summarizeProposals, type ProposalSummary } from "../lib/proposal-lifecycle";
 import { INSTALL_STATUS_LABELS, type InstallSummary } from "../lib/install-jobs";
 import { CustomerPicker, customerRequest, type CustomerChoice } from "../components/customer-picker";
@@ -176,7 +176,7 @@ export function DashboardClient() {
         {loading ? <div className="loading-line" /> : filtered.length ? filtered.map((project) => (
           <article className={`project-card${project.status === "STORED" ? " stored" : ""}`} key={project.id}>
             <Link className="project-card-main" href={`/projects/${project.id}`}>
-              <div className="project-thumb"><span className="role-chip">{roleDetails[project.role].label}</span>{project.status === "STORED" && <span className="stored-chip">Stored</span>}</div>
+              <div className="project-thumb">{project.status === "STORED" && <span className="stored-chip">Stored</span>}</div>
               <div className="project-card-body">
                 <span className="project-workspace">{project.customerName || "No customer"}{project.organizationName ? ` · ${project.organizationName}` : ""}</span><h3>{project.name}</h3><p className="site">{project.siteName || project.address || "Site details not set"}</p>
                 {project.proposal && <p className="project-proposal"><span className="proposal-chip" data-status={project.proposal.status}>{PROPOSAL_STATUS_LABELS[project.proposal.status]}</span>{project.proposal.number}{project.proposal.total != null ? ` · ${money(project.proposal.total)}` : ""}</p>}
@@ -190,12 +190,6 @@ export function DashboardClient() {
         )}
       </section>
 
-      <section className="permission-panel" id="permissions">
-        <h2>User levels</h2><p>Permissions are checked on the server for every project action—not only hidden in the interface.</p>
-        <div className="permission-grid">
-          {(Object.entries(roleDetails) as [ProjectRole, (typeof roleDetails)[ProjectRole]][]).map(([role, details]) => <article className="permission-card" key={role}><strong>{details.label}</strong><span>{details.short}</span><p>{details.description}</p></article>)}
-        </div>
-      </section>
 
       {create && <CreateProjectModal workspaces={workspaces} request={create} onClose={() => setCreate(null)} onCreated={(project) => { setProjects((current) => [project, ...current]); setCreate(null); }} />}
     </div>

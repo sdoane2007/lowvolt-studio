@@ -45,7 +45,7 @@ export function InstallsClient({ userEmail }: { userEmail: string }) {
 
   return <div className="app-main">
     <div className="page-title-row">
-      <div><p className="page-kicker">Field work</p><h1 className="page-title">Installs</h1><p className="page-subtitle">Install jobs are created when a customer approves a proposal. Open one for its device schedule and pick list.</p></div>
+      <div><h1 className="page-title">Installs</h1></div>
     </div>
     {error && <div className="error-banner" role="alert">{error}</div>}
     <div className="status-chips" role="group" aria-label="Filter installs">

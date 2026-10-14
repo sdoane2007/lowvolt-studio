@@ -994,3 +994,6 @@ a.avatar { text-decoration: none; }
   .service-report { margin: 0; border: 0; box-shadow: none; padding: 0; }
 }
 .customer-tickets { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; } .customer-tickets > a:first-child { border-top: 0; }
+.customer-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+.customer-mode button { min-height: 38px; border: 1px solid #c9d5df; border-radius: 8px; background: #fff; color: #3d5466; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.customer-mode button[aria-pressed="true"] { border-color: var(--blue); background: #e8f3ff; color: #075f9f; }

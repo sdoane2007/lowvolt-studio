@@ -140,7 +140,7 @@ export function InstallPanel({ projectId, projectName, installJob, canManage, ca
     </nav>
 
     {section === "devices" ? <section className="panel">
-      <div className="panel-head"><div><h2>Device schedule</h2><p>Every device on the prints with its ID, location and status. Tap a status to update it; the blueprint updates too.</p></div><button type="button" className="action-button secondary" onClick={downloadCsv} disabled={!schedule.length}>↓ Spreadsheet</button></div>
+      <div className="panel-head"><div><h2>Device schedule</h2></div><button type="button" className="action-button secondary" onClick={downloadCsv} disabled={!schedule.length}>↓ Spreadsheet</button></div>
       <div className="install-filters">
         <div className="status-chips" role="group" aria-label="Filter by device status">
           <button type="button" aria-pressed={filter === "ALL"} onClick={() => setFilter("ALL")}>All <span>{progress.total}</span></button>
@@ -161,7 +161,7 @@ export function InstallPanel({ projectId, projectName, installJob, canManage, ca
             </div>
           </article>)}</div>}
     </section> : <section className="panel">
-      <div className="panel-head"><div><h2>Pick list</h2><p>Parts and quantities from the prints. Check items off as they are pulled for the job.</p></div></div>
+      <div className="panel-head"><div><h2>Pick list</h2></div></div>
       {!partRows.length ? <div className="panel-empty"><b>No parts yet</b>Place devices on the project prints to build the pick list.</div>
         : <div className="pick-list">{partRows.map(row => <label key={row.key} className="pick-row" data-pulled={!!job.picked[row.key]}>
             <input type="checkbox" checked={!!job.picked[row.key]} disabled={!canUpdate} onChange={event => void togglePicked(row.key, event.target.checked)} />

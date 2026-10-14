@@ -72,21 +72,20 @@ export function TeamClient() {
   }
 
   return <div className="app-main">
-    <div className="page-title-row"><div><p className="page-kicker">Independent account foundation</p><h1 className="page-title">Company workspaces</h1><p className="page-subtitle">Every company has isolated projects, prints, users, and role-based permissions.</p></div><button className="action-button" onClick={() => setShowCreate(true)}>＋ New company workspace</button></div>
+    <div className="page-title-row"><div><h1 className="page-title">Company &amp; users</h1></div><button className="action-button" onClick={() => setShowCreate(true)}>＋ New company workspace</button></div>
     {error && <div className="error-banner" role="alert">{error}</div>}
     <div className="workspace-admin-grid">
       <aside className="panel workspace-list-panel">
-        <div className="panel-head"><div><h2>Your workspaces</h2><p>Select the company you want to manage.</p></div></div>
+        <div className="panel-head"><div><h2>Your workspaces</h2></div></div>
         {loading ? <div className="loading-line" /> : <div className="workspace-list">{workspaces.map((workspace) => <button type="button" key={workspace.id} className={workspace.id === activeWorkspaceId ? "active" : ""} onClick={() => setActiveWorkspaceId(workspace.id)}><span><strong>{workspace.name}</strong><small>{roleDetails[workspace.role].label}</small></span><em>{workspace.projectCount} projects · {workspace.memberCount} users</em></button>)}</div>}
       </aside>
       <section className="panel workspace-members-panel">
-        <div className="panel-head"><div><h2>{activeWorkspace?.name || "Workspace members"}</h2><p>Access applies only to this company workspace.</p></div>{activeWorkspace && <span className="workspace-role-badge">{roleDetails[activeWorkspace.role].label}</span>}</div>
+        <div className="panel-head"><div><h2>{activeWorkspace?.name || "Workspace members"}</h2></div>{activeWorkspace && <span className="workspace-role-badge">{roleDetails[activeWorkspace.role].label}</span>}</div>
         {activeWorkspace && <WorkspaceLogoForm key={activeWorkspace.id} workspace={activeWorkspace} onChanged={(logoUrl) => setWorkspaces((current) => current.map((workspace) => workspace.id === activeWorkspace.id ? { ...workspace, logoUrl } : workspace))} />}
         {activeWorkspace && (activeWorkspace.role === "OWNER" || activeWorkspace.role === "ADMIN") && <InviteMemberForm workspaceId={activeWorkspace.id} currentRole={activeWorkspace.role} onAdded={(member) => { setMembers((current) => [member, ...current.filter((item) => item.email !== member.email)]); setWorkspaces((current) => current.map((workspace) => workspace.id === activeWorkspace.id ? { ...workspace, memberCount: Math.max(workspace.memberCount, members.some((item) => item.email === member.email) ? workspace.memberCount : workspace.memberCount + 1) } : workspace)); }} />}
         <div className="workspace-member-list">{members.map((member) => { const canEditRole = Boolean(activeWorkspace && (activeWorkspace.role === "OWNER" || activeWorkspace.role === "ADMIN") && member.role !== "OWNER" && member.email !== currentUserEmail && (activeWorkspace.role === "OWNER" || member.role !== "ADMIN")); const canRemove = canEditRole; return <div className="workspace-member" key={member.email}><span className="avatar">{initials(member.displayName)}</span><div><strong>{member.displayName}</strong><small>{member.email}</small></div><div className="member-actions">{canEditRole && activeWorkspace ? <select className="member-role-select" aria-label={`User level for ${member.displayName || member.email}`} value={member.role} disabled={updatingMember === member.email} onChange={(event) => void updateMemberRole(member, event.target.value as ProjectRole)}>{editableRoleOptions(activeWorkspace.role).map((role) => <option key={role} value={role}>{roleDetails[role].label}</option>)}</select> : <span className="member-role">{roleDetails[member.role].label}</span>}{canRemove && <button type="button" className="danger-link" disabled={removingMember === member.email || updatingMember === member.email} onClick={() => void removeMember(member)}>{removingMember === member.email ? "Removing…" : "Remove"}</button>}</div></div>; })}</div>
       </section>
     </div>
-    <section className="workspace-security-note"><b>Company data separation</b><p>Projects and uploaded blueprints are tied to a single workspace. Membership and permissions are checked on the server before project data or files are returned.</p></section>
     {showCreate && <CreateWorkspaceModal onClose={() => setShowCreate(false)} onCreated={(workspace) => { setWorkspaces((current) => [workspace, ...current]); setActiveWorkspaceId(workspace.id); setShowCreate(false); }} />}
   </div>;
 }

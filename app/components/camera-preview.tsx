@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { cameraGeometry, cameraRecord } from '@/app/lib/camera-preview';
-import { cameraRecords, cameraStatusLabels } from '@/app/lib/camera-presets';
+import { cameraStatusLabels } from '@/app/lib/camera-presets';
 import styles from './camera-preview.module.css';
 
 type Props = { manufacturer: string; model: string; label: string; angle: number; distance: number; head?: number; panoramic?: boolean; onApply?: (angle: number, distance: number) => void };
@@ -72,11 +72,9 @@ function CameraPreviewModel(props: Props) {
   return <><button type="button" className={styles.launch} onClick={() => setOpen(true)}>Camera distance preview</button>{open && createPortal(<dialog ref={dialog} className={styles.dialog} onClose={() => setOpen(false)} onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()} aria-labelledby="camera-preview-title">
     <header><div><h2 id="camera-preview-title">Camera distance preview</h2><p>{props.label}{props.head ? ` · Head ${props.head}` : ''} · {props.manufacturer} {props.model || 'Custom camera'}</p></div><button type="button" aria-label="Close camera preview" onClick={() => dialog.current?.close()}>×</button></header>
     <div className={styles.body}>
-      <p>Estimate how much detail a camera captures at a chosen distance. Use the AI-generated person or upload a cropped photo of a person, plate, or object.</p>
       {record?.note && <p className={styles.notice}>{record.note}</p>}
       {record && record.presets.length > 1 && <label className={styles.variant}>Lens / recording view<select value={variant} onChange={e => { const index = Number(e.target.value); const next = record.presets[index]; setVariant(index); setCustom(false); setWidth(next.width); setHeight(next.height); setAngle(Math.max(next.minAngle, Math.min(next.maxAngle, angle))); }}>{record.presets.map((preset, index) => <option key={index} value={index}>{preset.view || `Variant ${index + 1}`}</option>)}</select></label>}
       {profile ? <p>Verified preset: {profile.width} × {profile.height} · {profile.minAngle}–{profile.maxAngle}° horizontal FOV. {profile.view && `${profile.view}. `}{profile.note} <a href={profile.source} target="_blank" rel="noreferrer">Manufacturer specifications</a></p> : <p className={styles.notice}>{record ? cameraStatusLabels[record.status] : 'No verified preset for this model'}. Enter its recording resolution and horizontal FOV from the manufacturer’s datasheet. {record?.source && <a href={record.source} target="_blank" rel="noreferrer">Manufacturer camera catalog</a>}</p>}
-      <details><summary>Camera catalog coverage · {Object.values(cameraRecords).filter(r => r.status === 'verified').length} verified models / {Object.keys(cameraRecords).length} entries</summary><p>Presets use the specified lens and recording view. Other entries require manual settings. Specifications checked September 8, 2026.</p><div className={styles.table}><table><thead><tr><th>Manufacturer / model</th><th>Preview support</th></tr></thead><tbody>{Object.entries(cameraRecords).sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => <tr key={key}><td>{key.replace('|', ' · ')}</td><td>{cameraStatusLabels[value.status]}{value.presets.length > 1 ? ` · ${value.presets.length} variants` : ''}</td></tr>)}</tbody></table></div></details>
       {props.panoramic && <p className={styles.notice}>For fisheye, panoramic, thermal, and multi-sensor cameras, use a single rectilinear visible-light view with its own resolution and FOV. This preview does not simulate stitching, dewarping, or thermal imaging.</p>}
       {profile && <label className={styles.check}><input type="checkbox" checked={custom} onChange={e => { setCustom(e.target.checked); if (!e.target.checked) { setWidth(profile.width); setHeight(profile.height); setAngle(Math.max(profile.minAngle, Math.min(profile.maxAngle, angle))); } }} />Custom lens / recording settings</label>}
       <div className={styles.controls}>
