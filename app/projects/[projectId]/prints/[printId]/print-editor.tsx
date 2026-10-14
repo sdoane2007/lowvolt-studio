@@ -120,6 +120,9 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
   const [customLibraryDevices, setCustomLibraryDevices] = useState<Placement[]>([]);
   const [customDeviceOpen, setCustomDeviceOpen] = useState(false);
   const [aiAssistOpen, setAiAssistOpen] = useState(false);
+  // Phones: the extra tools and the device library stay folded away so the print gets the screen.
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  const [mobileLibraryOpen, setMobileLibraryOpen] = useState(false);
   const [customName, setCustomName] = useState("Custom Device");
   const [customAbbreviation, setCustomAbbreviation] = useState("CST");
   const [customHasFov, setCustomHasFov] = useState(false);
@@ -1136,7 +1139,7 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
 
   const activePrintDocument: PrintDocumentKind | null = printView === "blueprint" ? null : printView;
 
-  return <main className={`blueprint-editor ${activePrintDocument ? "document-view" : ""}`}>
+  return <main className={`blueprint-editor ${activePrintDocument ? "document-view" : ""} ${mobileToolsOpen ? "mobile-tools-open" : ""} ${mobileLibraryOpen ? "mobile-library-open" : ""}`}>
     <header className="editor-header">
       <div className="editor-brand"><Image src="/brand/lowvolt-studio-app-icon.png" alt="" width={36} height={36} priority unoptimized /><div><strong>LowVolt Studio</strong><span>{project?.name || "Loading project…"}</span></div></div>
       <div className="editor-document"><b>{print?.name || "Opening print…"}</b><span>{project?.siteName || project?.address || "Blueprint workspace"}</span></div>
@@ -1148,7 +1151,7 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
       <button type="button" role="tab" className={printView === "systemInfo" ? "active" : ""} aria-selected={printView === "systemInfo"} onClick={() => setPrintView("systemInfo")}>Notes <span>{print?.systemInfo ? "DOC" : "NEW"}</span></button>
     </nav>
     <div className="editor-toolbar" aria-label="Blueprint tools">
-      <div className="tool-group"><button aria-label="Select devices" className={mode === "select" ? "active" : ""} onClick={() => setMode("select")} disabled={!!setupStep}>↖ <span>Select</span></button><button aria-label="Pan print" className={mode === "pan" ? "active" : ""} onClick={() => setMode("pan")} disabled={!!setupStep}>✋ <span>Pan print</span></button><button aria-label="Measure cable run" className={mode === "measure" ? "active measure-tool" : "measure-tool"} onClick={toggleMeasureMode} disabled={!!setupStep || !editable} title={!editable ? "Designer access is required to add line runs" : savedSetup.pixelsPerFoot ? "Measure a multi-segment cable run" : "Set the print scale, then measure a cable run"}>⌁ <span>{savedSetup.pixelsPerFoot ? "Measure run" : "Set scale & measure"}</span></button></div>
+      <div className="tool-group primary-tools"><button aria-label="Select devices" className={mode === "select" ? "active" : ""} onClick={() => setMode("select")} disabled={!!setupStep}>↖ <span>Select</span></button><button aria-label="Pan print" className={mode === "pan" ? "active" : ""} onClick={() => setMode("pan")} disabled={!!setupStep}>✋ <span>Pan print</span></button><button aria-label="Measure cable run" className={mode === "measure" ? "active measure-tool" : "measure-tool"} onClick={toggleMeasureMode} disabled={!!setupStep || !editable} title={!editable ? "Designer access is required to add line runs" : savedSetup.pixelsPerFoot ? "Measure a multi-segment cable run" : "Set the print scale, then measure a cable run"}>⌁ <span>{savedSetup.pixelsPerFoot ? "Measure run" : "Set scale & measure"}</span></button></div>
       <div className="tool-group zoom-tools"><button aria-label="Zoom out" onClick={() => changeZoom(zoom - 10)} disabled={zoom <= MIN_ZOOM}>−</button><b>{zoom}%</b><button aria-label="Zoom in" onClick={() => changeZoom(zoom + 10)} disabled={zoom >= MAX_ZOOM}>＋</button><button onClick={resetView}>Fit print</button></div>
       {editable && <div className="tool-group icon-size-tools"><label><span>All icons</span><input aria-label="Resize all icons on this print" type="range" min={MIN_ICON_SCALE} max={MAX_ICON_SCALE} step="10" value={allIconScale} disabled={!!setupStep || !placements.length} onChange={(event) => resizeAllIcons(Number(event.target.value))} /><b>{allIconScale}%</b></label></div>}
       <div className="tool-group label-tools"><button type="button" className={showDeviceLabels ? "active" : ""} aria-pressed={showDeviceLabels} onClick={() => setShowDeviceLabels((visible) => !visible)} disabled={!!setupStep} title={`${showDeviceLabels ? "Hide" : "Show"} all device labels`}><b>Aa</b><span>Device labels</span></button></div>
@@ -1162,10 +1165,15 @@ export function PrintEditor({ projectId, printId, userName }: { projectId: strin
       {pageCount > 1 && <div className="tool-group page-tools"><button aria-label="Previous print page" onClick={() => switchPage(pageNumber - 1)} disabled={pageNumber === 1 || !!setupStep || savingSetup || photoUploading || !!statusSaving}>‹</button><select aria-label="Print page" value={pageNumber} disabled={!!setupStep || savingSetup || photoUploading || !!statusSaving} onChange={event => switchPage(Number(event.target.value))}>{Array.from({ length: pageCount }, (_, index) => <option key={index + 1} value={index + 1}>Page {index + 1} of {pageCount}</option>)}</select><button aria-label="Next print page" onClick={() => switchPage(pageNumber + 1)} disabled={pageNumber === pageCount || !!setupStep || savingSetup || photoUploading || !!statusSaving}>›</button></div>}
       {savedSetup.pixelsPerFoot && !setupStep && <div className="scale-status">Scale set · {savedSetup.pixelsPerFoot.toFixed(2)} px/ft</div>}
       <div className="tool-group export-tools"><span className="sheet-size-badge">ARCH D · 24 × 36</span><button className="download-pdf" onClick={() => void downloadPdf()} disabled={!blueprintActive || loading || exportingPdf}>{exportingPdf ? `Exporting ${exportPage}/${pageCount}…` : "↓ Download PDF (all pages)"}</button><Link className="toolbar-report-link" href={`/projects/${projectId}?tab=reports`} onClick={event => void leaveEditor(event, `/projects/${projectId}?tab=reports`)}>▤ Reports</Link></div>
+      <button type="button" className="mobile-tools-toggle" aria-expanded={mobileToolsOpen} onClick={() => setMobileToolsOpen((open) => !open)}>{mobileToolsOpen ? "Done" : "⋯ Tools"}</button>
       <div className={`editor-save-state ${saveStatus === "Save failed" ? "failed" : ""}`}>{saveStatus === "Saved" ? "✓ " : ""}{saveStatus}</div>
     </div>
     <div className={`editor-body ${editable ? "" : "library-hidden"}`}>
       {editable && <aside className="device-library">
+        <div className="mobile-library-bar">
+          <button type="button" className="mobile-library-toggle" aria-expanded={mobileLibraryOpen} onClick={() => setMobileLibraryOpen((open) => !open)}>{mobileLibraryOpen ? "▾ Hide devices" : "＋ Add devices"}</button>
+          <button type="button" className="mobile-ai-button" disabled={!editable || !!setupStep || !blueprintActive} onClick={() => setAiAssistOpen(true)}>✦ AI Assist</button>
+        </div>
         <div className="library-heading"><p>Device Library</p><span>Drag onto the print</span></div>
         <button type="button" className="ai-assist-button" disabled={!editable || !!setupStep || !blueprintActive} onClick={() => setAiAssistOpen(true)}><b>✦ AI Assist</b><span>Add &amp; label devices from a description or documents</span></button>
         <div className="mobile-library-navigation">
