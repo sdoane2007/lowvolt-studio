@@ -1,10 +1,10 @@
 import { desc, eq, sql } from "drizzle-orm";
-import { customers, organizationMembers, organizations, prints, projectMembers, projects } from "@/db/schema";
+import { customerSites, customers, organizationMembers, organizations, prints, projectMembers, projects } from "@/db/schema";
 import { apiError, requireApiUser } from "@/app/lib/api";
 import { canEdit, canViewPricing, isProjectRole, type ProjectRole } from "@/app/lib/access";
 import { proposalSummaries } from "@/app/lib/proposal-server";
 import { cleanCustomer, customerProblem, findCustomerByName, type CustomerInput } from "@/app/lib/customers";
-import { findWorkspaceCustomer, workspaceCustomerNames } from "@/app/lib/customers-server";
+import { findWorkspaceCustomer, resolveJobSite, workspaceCustomerNames } from "@/app/lib/customers-server";
 
 export async function GET() {
   try {
@@ -91,13 +91,16 @@ export async function POST(request: Request) {
       customer = { id: found.id, name: found.name };
     }
 
+    // File the job at one of the customer's sites: the chosen one, a match by name and address, or a new site.
+    const site = customer ? await resolveJobSite(context.db, { workspaceId: organization.id, customerId: customer.id, siteId: text(payload.siteId, 36) || undefined, siteName: text(payload.siteName, 120), address: text(payload.address, 220), createdBy: context.user.email, now }) : null;
     const project = {
       id: crypto.randomUUID(),
       organizationId: organization.id,
       customerId: customer?.id ?? null,
+      siteId: site?.siteId ?? null,
       name,
-      siteName: text(payload.siteName, 120),
-      address: text(payload.address, 220),
+      siteName: site ? site.siteName : text(payload.siteName, 120),
+      address: site ? site.address : text(payload.address, 220),
       companyName: text(payload.companyName, 120) || organization.name,
       status: "ACTIVE",
       ownerEmail: context.user.email,
@@ -106,6 +109,7 @@ export async function POST(request: Request) {
     };
     const statements = [
       ...(newCustomerRow ? [context.db.insert(customers).values(newCustomerRow)] : []),
+      ...(site?.newSite ? [context.db.insert(customerSites).values(site.newSite)] : []),
       context.db.insert(projects).values(project),
       context.db.insert(projectMembers).values({ projectId: project.id, userEmail: context.user.email, role: organization.role, addedAt: now }),
     ];

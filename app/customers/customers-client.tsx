@@ -4,9 +4,10 @@ import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import type { ProjectRole } from "@/app/lib/access";
 import { customerSummary, searchCustomers, type Customer, type CustomerInput } from "@/app/lib/customers";
+import { siteLabel, type CustomerSite, type CustomerSiteInput } from "@/app/lib/customer-sites";
 
 type Workspace = { id: string; name: string; role: ProjectRole };
-type Job = { id: string; name: string; siteName: string; address: string; status: string; createdAt: number; updatedAt: number };
+type Job = { id: string; siteId: string | null; name: string; siteName: string; address: string; status: string; createdAt: number; updatedAt: number };
 type ProjectSummary = { id: string; organizationId: string | null; customerId: string | null; name: string; siteName: string };
 
 async function readJson(response: Response, fallback: string) {
@@ -98,6 +99,9 @@ export function CustomersClient() {
 
 function CustomerDetail({ workspaceId, customer, canManage, onBack, onEdit, onChanged }: { workspaceId: string; customer: Customer; canManage: boolean; onBack: () => void; onEdit: () => void; onChanged: (customer: Customer) => void }) {
   const [jobs, setJobs] = useState<Job[] | null>(null);
+  const [sites, setSites] = useState<CustomerSite[]>([]);
+  const [editingSite, setEditingSite] = useState<CustomerSite | "new" | null>(null);
+  const [showArchivedSites, setShowArchivedSites] = useState(false);
   const [unassigned, setUnassigned] = useState<ProjectSummary[]>([]);
   const [attachId, setAttachId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -110,7 +114,7 @@ function CustomerDetail({ workspaceId, customer, canManage, onBack, onEdit, onCh
         readJson(await fetch(`/api/workspaces/${workspaceId}/customers/${customer.id}`, { cache: "no-store" }), "The customer could not be loaded."),
         canManage ? readJson(await fetch("/api/projects", { cache: "no-store" }), "Projects could not be loaded.") : Promise.resolve({ projects: [] }),
       ]);
-      setJobs(detail.jobs);
+      setJobs(detail.jobs); setSites(detail.sites || []);
       setUnassigned((list.projects as ProjectSummary[]).filter(project => project.organizationId === workspaceId && !project.customerId));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The customer could not be loaded."); setJobs([]); }
   }, [workspaceId, customer.id, canManage]);
@@ -138,7 +142,20 @@ function CustomerDetail({ workspaceId, customer, canManage, onBack, onEdit, onCh
     finally { setBusy(false); }
   }
 
+  async function toggleSiteArchived(site: CustomerSite) {
+    if (!site.archived && !window.confirm(`Archive ${siteLabel(site)}? Its jobs are kept, but it won't be offered for new projects.`)) return;
+    setBusy(true); setError("");
+    try {
+      await readJson(await fetch(`/api/workspaces/${workspaceId}/customers/${customer.id}/sites/${site.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ archived: !site.archived }) }), "The site could not be updated.");
+      await load();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "The site could not be updated."); }
+    finally { setBusy(false); }
+  }
+
   const newProjectHref = `/dashboard?new=1&workspace=${encodeURIComponent(workspaceId)}&customer=${encodeURIComponent(customer.id)}`;
+  const shownSites = sites.filter(site => showArchivedSites || !site.archived);
+  const archivedSiteCount = sites.filter(site => site.archived).length;
+  const siteName = (id: string | null) => { const site = id ? sites.find(item => item.id === id) : null; return site ? siteLabel(site) : ""; };
   return <section className="panel" style={{ padding: 20 }}>
     <button type="button" className="detail-back" onClick={onBack} style={{ background: "none", border: 0, padding: 0, cursor: "pointer", color: "inherit" }}>← All customers</button>
     <div className="page-title-row" style={{ marginTop: 8 }}>
@@ -156,12 +173,28 @@ function CustomerDetail({ workspaceId, customer, canManage, onBack, onEdit, onCh
     </div>
     {error && <div className="error-banner" role="alert">{error}</div>}
 
+    <div className="customer-section-head"><h3>Sites</h3>{canManage && !customer.archived && <button type="button" className="action-button secondary" onClick={() => setEditingSite("new")} disabled={busy}>＋ Add site</button>}</div>
+    {jobs == null ? null : shownSites.length ? <div className="site-grid">{shownSites.map(site => <article key={site.id} className="site-card" data-archived={site.archived}>
+      <div><b>{siteLabel(site)}</b>{site.archived && <small> · Archived</small>}</div>
+      {site.name && site.address && <p>{site.address}</p>}
+      {(site.contactName || site.phone) && <p>{[site.contactName, site.phone].filter(Boolean).join(" · ")}</p>}
+      {site.notes && <p className="site-notes">{site.notes}</p>}
+      <div className="site-card-foot"><span>{site.jobCount} {site.jobCount === 1 ? "job" : "jobs"}</span>
+        {canManage && <span>
+          {!site.archived && !customer.archived && <Link className="print-duplicate" href={`${newProjectHref}&site=${encodeURIComponent(site.id)}`}>New project</Link>}
+          <button type="button" className="print-duplicate" disabled={busy} onClick={() => setEditingSite(site)}>Edit</button>
+          <button type="button" className="print-duplicate" disabled={busy} onClick={() => void toggleSiteArchived(site)}>{site.archived ? "Restore" : "Archive"}</button>
+        </span>}
+      </div>
+    </article>)}</div> : <div className="panel-empty"><b>No sites yet</b>{canManage && !customer.archived ? "Add each building or location you work at. New projects are filed at a site automatically from their site name and address." : ""}</div>}
+    {!!archivedSiteCount && <label className="price-book-check" style={{ marginTop: 8 }}><input type="checkbox" checked={showArchivedSites} onChange={event => setShowArchivedSites(event.target.checked)} /> Show {archivedSiteCount} archived {archivedSiteCount === 1 ? "site" : "sites"}</label>}
+
     <h3 style={{ marginTop: 20 }}>Jobs</h3>
     {jobs == null ? <div className="loading-line" /> : jobs.length ? <div className="report-table-wrap"><table className="report-table">
       <thead><tr><th>Project</th><th>Site</th><th>Status</th><th>Updated</th>{canManage && <th><span className="sr-only">Actions</span></th>}</tr></thead>
       <tbody>{jobs.map(job => <tr key={job.id}>
         <td><Link href={`/projects/${job.id}`}><b>{job.name}</b></Link></td>
-        <td>{job.siteName || job.address || "—"}</td>
+        <td>{siteName(job.siteId) || job.siteName || job.address || "—"}</td>
         <td>{job.status === "STORED" ? "Stored" : "Active"}</td>
         <td>{dateText(job.updatedAt)}</td>
         {canManage && <td><button type="button" className="print-duplicate" disabled={busy} onClick={() => { if (window.confirm(`Remove “${job.name}” from ${customer.name}? The project itself is not changed.`)) void setProjectCustomer(job.id, null); }}>Remove</button></td>}
@@ -176,7 +209,39 @@ function CustomerDetail({ workspaceId, customer, canManage, onBack, onEdit, onCh
       </div>
       <small>{unassigned.length} {unassigned.length === 1 ? "project has" : "projects have"} no customer yet.</small>
     </div>}
+    {editingSite && <SiteModal workspaceId={workspaceId} customer={customer} site={editingSite === "new" ? null : editingSite} onClose={() => setEditingSite(null)} onSaved={() => { setEditingSite(null); void load(); }} />}
   </section>;
+}
+
+function SiteModal({ workspaceId, customer, site, onClose, onSaved }: { workspaceId: string; customer: Customer; site: CustomerSite | null; onClose: () => void; onSaved: () => void }) {
+  const [form, setForm] = useState<CustomerSiteInput>(() => ({ name: site?.name ?? "", address: site?.address ?? "", contactName: site?.contactName ?? "", phone: site?.phone ?? "", notes: site?.notes ?? "" }));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const set = (field: keyof CustomerSiteInput) => (event: { target: { value: string } }) => setForm(current => ({ ...current, [field]: event.target.value }));
+
+  async function submit(event: FormEvent) {
+    event.preventDefault(); setSaving(true); setError("");
+    try {
+      const base = `/api/workspaces/${workspaceId}/customers/${customer.id}/sites`;
+      await readJson(await fetch(site ? `${base}/${site.id}` : base, { method: site ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ site: form }) }), "The site could not be saved.");
+      onSaved();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "The site could not be saved."); setSaving(false); }
+  }
+
+  return <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <form className="modal" onSubmit={submit}>
+      <div className="modal-head"><div><p className="page-kicker">{customer.name}</p><h2>{site ? "Edit site" : "Add site"}</h2></div><button className="icon-button" type="button" onClick={onClose} aria-label="Close">×</button></div>
+      <div className="form-grid">
+        <div className="form-field full"><label htmlFor="s-name">Site name</label><input id="s-name" value={form.name} onChange={set("name")} maxLength={120} placeholder="North Clinic" autoFocus /></div>
+        <div className="form-field full"><label htmlFor="s-address">Address</label><input id="s-address" value={form.address} onChange={set("address")} maxLength={220} placeholder="123 Main Street, City, State" /><small>Enter a name, an address, or both.{site && site.jobCount ? ` Changes also update the ${site.jobCount === 1 ? "job" : `${site.jobCount} jobs`} at this site.` : ""}</small></div>
+        <div className="form-field"><label htmlFor="s-contact">Site contact</label><input id="s-contact" value={form.contactName} onChange={set("contactName")} maxLength={120} placeholder="Facilities manager" /></div>
+        <div className="form-field"><label htmlFor="s-phone">Site phone</label><input id="s-phone" type="tel" value={form.phone} onChange={set("phone")} maxLength={40} /></div>
+        <div className="form-field full"><label htmlFor="s-notes">Access notes</label><textarea id="s-notes" rows={3} value={form.notes} onChange={set("notes")} maxLength={2000} placeholder="Gate code, hours, where the panel and IDF are…" /></div>
+      </div>
+      {error && <div className="error-banner" style={{ margin: "0 24px" }} role="alert">{error}</div>}
+      <div className="modal-actions"><button type="button" className="action-button secondary" onClick={onClose}>Cancel</button><button className="action-button" disabled={saving || (!form.name.trim() && !form.address.trim())}>{saving ? "Saving…" : site ? "Save site" : "Add site"}</button></div>
+    </form>
+  </div>;
 }
 
 function CustomerModal({ workspaceId, customer, onClose, onSaved }: { workspaceId: string; customer: Customer | null; onClose: () => void; onSaved: (customer: Customer) => void }) {

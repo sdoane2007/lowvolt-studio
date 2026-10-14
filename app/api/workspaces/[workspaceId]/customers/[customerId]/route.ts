@@ -3,13 +3,13 @@ import { customers, projects } from "@/db/schema";
 import { apiError, getWorkspaceRole, requireApiUser } from "@/app/lib/api";
 import { canEdit } from "@/app/lib/access";
 import { cleanCustomer, customerProblem, findCustomerByName } from "@/app/lib/customers";
-import { findWorkspaceCustomer, workspaceCustomerNames } from "@/app/lib/customers-server";
+import { findWorkspaceCustomer, listCustomerSites, workspaceCustomerNames } from "@/app/lib/customers-server";
 
 type RouteContext = { params: Promise<{ workspaceId: string; customerId: string }> };
 
 export const dynamic = "force-dynamic";
 
-/** One customer and every job filed under it, newest first. */
+/** One customer, their sites, and every job filed under them, newest first. */
 export async function GET(_request: Request, context: RouteContext) {
   try {
     const auth = await requireApiUser();
@@ -19,9 +19,9 @@ export async function GET(_request: Request, context: RouteContext) {
     if (!role) return Response.json({ error: "Workspace not found." }, { status: 404 });
     const customer = await findWorkspaceCustomer(auth.db, workspaceId, customerId);
     if (!customer) return Response.json({ error: "Customer not found." }, { status: 404 });
-    const jobs = await auth.db.select({ id: projects.id, name: projects.name, siteName: projects.siteName, address: projects.address, status: projects.status, createdAt: projects.createdAt, updatedAt: projects.updatedAt })
+    const jobs = await auth.db.select({ id: projects.id, siteId: projects.siteId, name: projects.name, siteName: projects.siteName, address: projects.address, status: projects.status, createdAt: projects.createdAt, updatedAt: projects.updatedAt })
       .from(projects).where(and(eq(projects.customerId, customerId), eq(projects.organizationId, workspaceId))).orderBy(desc(projects.updatedAt));
-    return Response.json({ role, canManage: canEdit(role), customer, jobs });
+    return Response.json({ role, canManage: canEdit(role), customer, sites: await listCustomerSites(auth.db, customerId), jobs });
   } catch (error) { return apiError(error); }
 }
 

@@ -53,10 +53,29 @@ export const customers = sqliteTable("customers", {
   updatedAt: integer("updated_at").notNull(),
 }, table => [index("idx_customers_organization").on(table.organizationId)]);
 
+// A customer's service locations. Projects are tied to a site, and later install jobs and service tickets will be too. Archived, never deleted.
+export const customerSites = sqliteTable("customer_sites", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  customerId: text("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+  name: text("name").notNull().default(""),
+  address: text("address").notNull().default(""),
+  contactName: text("contact_name").notNull().default(""),
+  phone: text("phone").notNull().default(""),
+  // Gate codes, access hours, where the panel is.
+  notes: text("notes").notNull().default(""),
+  archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+  createdBy: text("created_by").notNull().references(() => users.email),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+}, table => [index("idx_customer_sites_customer").on(table.customerId)]);
+
 export const projects = sqliteTable("projects", {
   id: text("id").primaryKey(),
   organizationId: text("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
   customerId: text("customer_id").references(() => customers.id, { onDelete: "set null" }),
+  // The customer site this job is at. siteName and address keep a copy for documents.
+  siteId: text("site_id").references(() => customerSites.id, { onDelete: "set null" }),
   name: text("name").notNull(),
   siteName: text("site_name").notNull().default(""),
   address: text("address").notNull().default(""),

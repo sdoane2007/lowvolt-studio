@@ -1,9 +1,9 @@
 import { and, eq } from "drizzle-orm";
-import { organizationMembers, organizations, prints, projectMembers, projects, users } from "@/db/schema";
+import { customerSites, organizationMembers, organizations, prints, projectMembers, projects, users } from "@/db/schema";
 import { apiError, getProjectRole, requireApiUser } from "@/app/lib/api";
 import { canEdit, canEditSystemInfo, canViewPricing } from "@/app/lib/access";
 import { proposalSummaries } from "@/app/lib/proposal-server";
-import { findWorkspaceCustomer, projectCustomer } from "@/app/lib/customers-server";
+import { findCustomerSite, findWorkspaceCustomer, projectCustomer, resolveJobSite } from "@/app/lib/customers-server";
 
 type RouteContext = { params: Promise<{ projectId: string }> };
 type Bucket = Awaited<ReturnType<typeof requireApiUser>> extends infer A ? A extends { bindings: { BUCKET: infer B } } ? B : never : never;
@@ -75,12 +75,28 @@ export async function PATCH(request: Request, context: RouteContext) {
     const { projectId } = await context.params;
     const role = await getProjectRole(auth.db, projectId, auth.user.email);
     if (!role) return Response.json({ error: "Project access is required." }, { status: 403 });
-    const payload = await request.json() as { status?: unknown; document?: unknown; details?: unknown; customerId?: unknown };
+    const payload = await request.json() as { status?: unknown; document?: unknown; details?: unknown; customerId?: unknown; siteId?: unknown };
+    if (payload.siteId !== undefined && payload.customerId === undefined) {
+      // Moves the job to another of its customer's sites (or none). The site's name and address are copied to the job.
+      if (!canEdit(role)) return Response.json({ error: "Owner, Admin, or Designer access is required to change a project's site." }, { status: 403 });
+      const [project] = await auth.db.select({ organizationId: projects.organizationId, customerId: projects.customerId }).from(projects).where(eq(projects.id, projectId)).limit(1);
+      if (!project?.organizationId || !project.customerId) return Response.json({ error: "File this project under a customer before choosing a site." }, { status: 400 });
+      const updatedAt = Date.now();
+      if (payload.siteId === null) {
+        await auth.db.update(projects).set({ siteId: null, updatedAt }).where(eq(projects.id, projectId));
+        return Response.json({ project: { id: projectId, siteId: null, updatedAt } });
+      }
+      if (typeof payload.siteId !== "string") return Response.json({ error: "Choose a site." }, { status: 400 });
+      const site = await findCustomerSite(auth.db, project.organizationId, project.customerId, payload.siteId);
+      if (!site || site.archived) return Response.json({ error: "That site was not found or has been archived." }, { status: 400 });
+      await auth.db.update(projects).set({ siteId: site.id, siteName: site.name, address: site.address, updatedAt }).where(eq(projects.id, projectId));
+      return Response.json({ project: { id: projectId, siteId: site.id, siteName: site.name, address: site.address, updatedAt } });
+    }
     if (payload.customerId !== undefined) {
       // Files the job under a customer in the same workspace, or removes it from its customer (null).
       if (!canEdit(role)) return Response.json({ error: "Owner, Admin, or Designer access is required to change a project's customer." }, { status: 403 });
       if (payload.status !== undefined || payload.document !== undefined || payload.details !== undefined) return Response.json({ error: "Save the customer separately." }, { status: 400 });
-      const [project] = await auth.db.select({ organizationId: projects.organizationId }).from(projects).where(eq(projects.id, projectId)).limit(1);
+      const [project] = await auth.db.select({ organizationId: projects.organizationId, customerId: projects.customerId, siteId: projects.siteId, siteName: projects.siteName, address: projects.address }).from(projects).where(eq(projects.id, projectId)).limit(1);
       if (!project?.organizationId) return Response.json({ error: "Customers are available for projects in a company workspace." }, { status: 400 });
       let customerId: string | null = null;
       if (payload.customerId !== null) {
@@ -90,8 +106,14 @@ export async function PATCH(request: Request, context: RouteContext) {
         customerId = customer.id;
       }
       const updatedAt = Date.now();
-      await auth.db.update(projects).set({ customerId, updatedAt }).where(eq(projects.id, projectId));
-      return Response.json({ project: { id: projectId, customerId, customer: await projectCustomer(auth.db, customerId), updatedAt } });
+      // A new customer means a new site: match or create one from the job's site name and address.
+      let siteId = customerId === project.customerId ? project.siteId : null;
+      const site = customerId && customerId !== project.customerId ? await resolveJobSite(auth.db, { workspaceId: project.organizationId, customerId, siteName: project.siteName, address: project.address, createdBy: auth.user.email, now: updatedAt }) : null;
+      if (site) siteId = site.siteId;
+      const update = auth.db.update(projects).set({ customerId, siteId, updatedAt }).where(eq(projects.id, projectId));
+      if (site?.newSite) await auth.db.batch([auth.db.insert(customerSites).values(site.newSite), update]);
+      else await update;
+      return Response.json({ project: { id: projectId, customerId, siteId, customer: await projectCustomer(auth.db, customerId), updatedAt } });
     }
     if (payload.details !== undefined) {
       if (!canEdit(role)) return Response.json({ error: "Owner, Admin, or Designer access is required to edit project information." }, { status: 403 });
