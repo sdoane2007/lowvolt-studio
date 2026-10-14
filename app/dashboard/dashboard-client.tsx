@@ -5,6 +5,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { canViewPricing, roleDetails, type ProjectRole } from "../lib/access";
 import { PROPOSAL_STATUS_LABELS, daysSince, summarizeProposals, type ProposalSummary } from "../lib/proposal-lifecycle";
 import { CustomerPicker, customerRequest, type CustomerChoice } from "../components/customer-picker";
+import { siteLabel, type CustomerSite } from "../lib/customer-sites";
 
 type ProjectSummary = {
   id: string;
@@ -26,7 +27,7 @@ type ProjectSummary = {
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
 type WorkspaceSummary = { id: string; name: string; slug: string; role: ProjectRole; updatedAt: number; memberCount: number; projectCount: number };
-type CreateRequest = { workspaceId: string; customerId: string };
+type CreateRequest = { workspaceId: string; customerId: string; siteId?: string };
 const canCreate = (role: ProjectRole) => role === "OWNER" || role === "ADMIN" || role === "DESIGNER";
 
 export function DashboardClient() {
@@ -69,7 +70,7 @@ export function DashboardClient() {
       // "New project" on a customer's page links here with ?new=1&workspace=…&customer=…
       const params = new URLSearchParams(window.location.search);
       if (params.get("new") === "1") {
-        setCreate({ workspaceId: params.get("workspace") || "", customerId: params.get("customer") || "" });
+        setCreate({ workspaceId: params.get("workspace") || "", customerId: params.get("customer") || "", siteId: params.get("site") || "" });
         window.history.replaceState(null, "", window.location.pathname);
       }
     }, 0);
@@ -182,6 +183,26 @@ function CreateProjectModal({ workspaces, request, onClose, onCreated }: { works
   const editable = workspaces.filter((workspace) => canCreate(workspace.role));
   const [workspaceId, setWorkspaceId] = useState(() => editable.find((workspace) => workspace.id === request.workspaceId)?.id || editable[0]?.id || "");
   const [customer, setCustomer] = useState<CustomerChoice>({ mode: "existing", customerId: request.customerId });
+  // The chosen customer's sites; "" means type a new site below.
+  const [sites, setSites] = useState<CustomerSite[]>([]);
+  const [siteId, setSiteId] = useState(request.siteId || "");
+  const existingCustomerId = customer.mode === "existing" ? customer.customerId : "";
+  useEffect(() => {
+    let cancelled = false;
+    const task = window.setTimeout(async () => {
+      if (!workspaceId || !existingCustomerId) { setSites([]); setSiteId(""); return; }
+      try {
+        const response = await fetch(`/api/workspaces/${workspaceId}/customers/${existingCustomerId}/sites`, { cache: "no-store" });
+        const payload = await response.json();
+        if (cancelled || !response.ok) return;
+        const active = (payload.sites as CustomerSite[]).filter((site) => !site.archived);
+        setSites(active);
+        setSiteId((current) => active.some((site) => site.id === current) ? current : active.length === 1 ? active[0].id : "");
+      } catch { if (!cancelled) setSites([]); }
+    }, 0);
+    return () => { cancelled = true; window.clearTimeout(task); };
+  }, [workspaceId, existingCustomerId]);
+  const chosenSite = sites.find((site) => site.id === siteId) || null;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -191,7 +212,7 @@ function CreateProjectModal({ workspaces, request, onClose, onCreated }: { works
     if ("error" in customerPart) { setError(customerPart.error); return; }
     setSaving(true);
     const form = new FormData(event.currentTarget);
-    const body = { name: form.get("name"), siteName: form.get("siteName"), address: form.get("address"), companyName: form.get("companyName"), organizationId: workspaceId, ...customerPart.body };
+    const body = { name: form.get("name"), siteName: chosenSite ? chosenSite.name : form.get("siteName"), address: chosenSite ? chosenSite.address : form.get("address"), siteId: chosenSite?.id, companyName: form.get("companyName"), organizationId: workspaceId, ...customerPart.body };
     try {
       const response = await fetch("/api/projects", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const payload = await response.json();
@@ -206,9 +227,12 @@ function CreateProjectModal({ workspaces, request, onClose, onCreated }: { works
       {editable.length > 1 && <div className="form-field full"><label htmlFor="organizationId">Company workspace *</label><select id="organizationId" value={workspaceId} onChange={(event) => { setWorkspaceId(event.target.value); setCustomer({ mode: "existing", customerId: "" }); }} required><option value="" disabled>Select a workspace</option>{editable.map((workspace) => <option value={workspace.id} key={workspace.id}>{workspace.name}</option>)}</select><small>Customers, projects, and prints remain isolated inside this company workspace.</small></div>}
       {workspaceId ? <CustomerPicker workspaceId={workspaceId} choice={customer} onChange={setCustomer} /> : <div className="form-field full"><small>You need Owner, Admin, or Designer access in a workspace to create projects.</small></div>}
       <div className="form-field full"><label htmlFor="name">Project name *</label><input id="name" name="name" required placeholder="Riverside Medical Renovation" /></div>
-      <div className="form-field"><label htmlFor="siteName">Site name</label><input id="siteName" name="siteName" placeholder="Riverside Medical – North Clinic" /></div>
+      {!!sites.length && <div className="form-field full"><label htmlFor="siteId">Site</label><select id="siteId" value={siteId} onChange={(event) => setSiteId(event.target.value)}>{sites.map((site) => <option key={site.id} value={site.id}>{siteLabel(site)}{site.name && site.address ? ` · ${site.address}` : ""}</option>)}<option value="">＋ New site…</option></select>{chosenSite && <small>{[chosenSite.address, chosenSite.contactName, chosenSite.phone].filter(Boolean).join(" · ") || "No address on file for this site."}</small>}</div>}
+      {!chosenSite && <>
+        <div className="form-field"><label htmlFor="siteName">Site name</label><input id="siteName" name="siteName" placeholder="Riverside Medical – North Clinic" /></div>
+        <div className="form-field full"><label htmlFor="address">Site address</label><input id="address" name="address" placeholder="123 Main Street, City, State" />{customer.mode !== "none" && <small>Matched to this customer's site with the same name and address, or saved as a new site.</small>}</div>
+      </>}
       <div className="form-field"><label htmlFor="companyName">Your company name</label><input id="companyName" name="companyName" placeholder="Defaults to your workspace name" /></div>
-      <div className="form-field full"><label htmlFor="address">Site address</label><input id="address" name="address" placeholder="123 Main Street, City, State" /></div>
     </div>
     {error && <div className="error-banner" style={{ margin: "0 24px" }} role="alert">{error}</div>}
     <div className="modal-actions"><button type="button" className="action-button secondary" onClick={onClose}>Cancel</button><button className="action-button" disabled={saving || !workspaceId}>{saving ? "Creating…" : "Create project"}</button></div>
