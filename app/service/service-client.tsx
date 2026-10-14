@@ -61,7 +61,7 @@ export function ServiceClient({ userEmail }: { userEmail: string }) {
 
   return <div className="app-main">
     <div className="page-title-row">
-      <div><p className="page-kicker">Service calls</p><h1 className="page-title">Service</h1><p className="page-subtitle">Tickets stand on their own under a customer and site. Customer sign-off opens once a ticket is completed with notes.</p></div>
+      <div><h1 className="page-title">Service</h1></div>
       {canCreate && <div className="page-actions home-actions"><button type="button" className="action-button" onClick={() => setCreating({ workspaceId: workspaces.find((workspace) => workspace.canCreate)?.id || "", customerId: "", siteId: "" })}><b>＋</b> New service call</button></div>}
     </div>
     {error && <div className="error-banner" role="alert">{error}</div>}
@@ -102,6 +102,10 @@ export function NewTicketModal({ workspaces, request, onClose }: { workspaces: W
   const [customerId, setCustomerId] = useState(request.customerId);
   const [sites, setSites] = useState<CustomerSite[]>([]);
   const [siteId, setSiteId] = useState(request.siteId);
+  // A caller who is not a customer yet: their details are saved as a new customer with the ticket.
+  const [customerMode, setCustomerMode] = useState<"existing" | "new">("existing");
+  const [newCustomer, setNewCustomer] = useState({ name: "", contactName: "", phone: "", email: "", address: "" });
+  const [newSite, setNewSite] = useState({ name: "", address: "" });
   const [form, setForm] = useState({ title: "", problem: "", deviceLabel: "", priority: "NORMAL" as TicketPriority, billing: "BILLABLE", scheduledDate: "", techEmails: [] as string[] });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -118,7 +122,9 @@ export function NewTicketModal({ workspaces, request, onClose }: { workspaces: W
           fetch(`/api/workspaces/${workspaceId}/tickets?customerId=none`, { cache: "no-store" }).then((response) => response.json()),
         ]);
         if (cancelled) return;
-        setCustomers(((customerPayload.customers || []) as Customer[]).filter((customer) => !customer.archived));
+        const active = ((customerPayload.customers || []) as Customer[]).filter((customer) => !customer.archived);
+        setCustomers(active);
+        if (!active.length) setCustomerMode("new");
         setCrew(ticketPayload.crew || []);
       } catch { if (!cancelled) setCustomers([]); }
     }, 0);
@@ -128,7 +134,7 @@ export function NewTicketModal({ workspaces, request, onClose }: { workspaces: W
   useEffect(() => {
     let cancelled = false;
     const task = window.setTimeout(async () => {
-      if (!workspaceId || !customerId) { setSites([]); return; }
+      if (!workspaceId || !customerId || customerMode === "new") { setSites([]); return; }
       try {
         const payload = await (await fetch(`/api/workspaces/${workspaceId}/customers/${customerId}/sites`, { cache: "no-store" })).json();
         if (cancelled) return;
@@ -138,12 +144,15 @@ export function NewTicketModal({ workspaces, request, onClose }: { workspaces: W
       } catch { if (!cancelled) setSites([]); }
     }, 0);
     return () => { cancelled = true; window.clearTimeout(task); };
-  }, [workspaceId, customerId]);
+  }, [workspaceId, customerId, customerMode]);
 
   async function submit(event: FormEvent) {
     event.preventDefault(); setSaving(true); setError("");
     try {
-      const body = { customerId, siteId: siteId || null, title: form.title, problem: form.problem, deviceLabel: form.deviceLabel, priority: form.priority, ...(workspace?.canManage ? { billing: form.billing, scheduledDate: form.scheduledDate || null, techEmails: form.techEmails } : {}) };
+      const customerPart = customerMode === "new" ? { newCustomer } : { customerId };
+      // A typed site (new customer, or "＋ New site" for an existing one) is matched or created on the server.
+      const sitePart = customerMode === "existing" && siteId ? { siteId } : (newSite.name.trim() || newSite.address.trim() ? { siteName: newSite.name, siteAddress: newSite.address } : {});
+      const body = { ...customerPart, ...sitePart, title: form.title, problem: form.problem, deviceLabel: form.deviceLabel, priority: form.priority, ...(workspace?.canManage ? { billing: form.billing, scheduledDate: form.scheduledDate || null, techEmails: form.techEmails } : {}) };
       const response = await fetch(`/api/workspaces/${workspaceId}/tickets`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "The service call could not be created.");
@@ -156,10 +165,27 @@ export function NewTicketModal({ workspaces, request, onClose }: { workspaces: W
     <div className="modal-head"><div><p className="page-kicker">Service</p><h2>New service call</h2></div><button className="icon-button" type="button" onClick={onClose} aria-label="Close">×</button></div>
     <div className="form-grid">
       {workspaces.length > 1 && <div className="form-field full"><label htmlFor="t-ws">Company workspace</label><select id="t-ws" value={workspaceId} onChange={(event) => { setWorkspaceId(event.target.value); setCustomerId(""); }}>{workspaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>}
-      <div className="form-field full"><label htmlFor="t-customer">Customer *</label>{customers == null ? <div className="loading-line" /> : customers.length
-        ? <select id="t-customer" value={customerId} onChange={(event) => setCustomerId(event.target.value)} required><option value="">Choose a customer…</option>{customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</select>
-        : <small>No customers yet. <Link href="/customers">Add the customer first</Link>.</small>}</div>
-      {!!sites.length && <div className="form-field full"><label htmlFor="t-site">Site</label><select id="t-site" value={siteId} onChange={(event) => setSiteId(event.target.value)}><option value="">No specific site</option>{sites.map((site) => <option key={site.id} value={site.id}>{siteLabel(site)}{site.name && site.address ? ` · ${site.address}` : ""}</option>)}</select></div>}
+      <div className="form-field full"><label>Customer *</label>
+        <div className="customer-mode" role="group" aria-label="Customer">
+          <button type="button" aria-pressed={customerMode === "existing"} onClick={() => setCustomerMode("existing")}>Existing customer</button>
+          <button type="button" aria-pressed={customerMode === "new"} onClick={() => { setCustomerMode("new"); setSiteId(""); }}>＋ New customer</button>
+        </div>
+        {customerMode === "existing" && (customers == null ? <div className="loading-line" /> : customers.length
+          ? <select id="t-customer" aria-label="Customer" value={customerId} onChange={(event) => setCustomerId(event.target.value)}><option value="">Choose a customer…</option>{customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</select>
+          : <small>No customers yet. Tap <b>＋ New customer</b>.</small>)}
+      </div>
+      {customerMode === "new" && <>
+        <div className="form-field full"><label htmlFor="nc-name">Customer name *</label><input id="nc-name" value={newCustomer.name} maxLength={120} placeholder="Business or homeowner name" onChange={(event) => setNewCustomer({ ...newCustomer, name: event.target.value })} /></div>
+        <div className="form-field"><label htmlFor="nc-contact">Contact</label><input id="nc-contact" value={newCustomer.contactName} maxLength={120} onChange={(event) => setNewCustomer({ ...newCustomer, contactName: event.target.value })} /></div>
+        <div className="form-field"><label htmlFor="nc-phone">Phone</label><input id="nc-phone" type="tel" value={newCustomer.phone} maxLength={40} onChange={(event) => setNewCustomer({ ...newCustomer, phone: event.target.value })} /></div>
+        <div className="form-field"><label htmlFor="nc-email">Email</label><input id="nc-email" type="email" value={newCustomer.email} maxLength={120} onChange={(event) => setNewCustomer({ ...newCustomer, email: event.target.value })} /></div>
+        <div className="form-field"><label htmlFor="nc-billing">Billing address</label><input id="nc-billing" value={newCustomer.address} maxLength={240} onChange={(event) => setNewCustomer({ ...newCustomer, address: event.target.value })} /></div>
+      </>}
+      {customerMode === "existing" && !!sites.length && <div className="form-field full"><label htmlFor="t-site">Site</label><select id="t-site" value={siteId} onChange={(event) => setSiteId(event.target.value)}>{sites.map((site) => <option key={site.id} value={site.id}>{siteLabel(site)}{site.name && site.address ? ` · ${site.address}` : ""}</option>)}<option value="">＋ New site / no specific site</option></select></div>}
+      {(customerMode === "new" || (customerId && !siteId)) && <>
+        <div className="form-field"><label htmlFor="ns-name">Site name</label><input id="ns-name" value={newSite.name} maxLength={120} placeholder="e.g. Main office" onChange={(event) => setNewSite({ ...newSite, name: event.target.value })} /></div>
+        <div className="form-field"><label htmlFor="ns-address">Service address</label><input id="ns-address" value={newSite.address} maxLength={220} placeholder="Where the equipment is" onChange={(event) => setNewSite({ ...newSite, address: event.target.value })} /></div>
+      </>}
       <div className="form-field full"><label htmlFor="t-title">Problem *</label><input id="t-title" value={form.title} maxLength={120} required placeholder="Front gate reader not reading cards" onChange={(event) => set("title", event.target.value)} /></div>
       <div className="form-field full"><label htmlFor="t-problem">Details</label><textarea id="t-problem" rows={3} maxLength={5000} value={form.problem} placeholder="What the customer reported, when it started, who to ask for…" onChange={(event) => set("problem", event.target.value)} /></div>
       <div className="form-field"><label htmlFor="t-device">Device ID</label><input id="t-device" value={form.deviceLabel} maxLength={80} placeholder="e.g. CAM-12 or RDR-3" onChange={(event) => set("deviceLabel", event.target.value)} /></div>
@@ -171,6 +197,6 @@ export function NewTicketModal({ workspaces, request, onClose }: { workspaces: W
       </>}
     </div>
     {error && <div className="error-banner" style={{ margin: "0 24px" }} role="alert">{error}</div>}
-    <div className="modal-actions"><button type="button" className="action-button secondary" onClick={onClose}>Cancel</button><button className="action-button" disabled={saving || !customerId || !form.title.trim()}>{saving ? "Creating…" : "Create ticket"}</button></div>
+    <div className="modal-actions"><button type="button" className="action-button secondary" onClick={onClose}>Cancel</button><button className="action-button" disabled={saving || (customerMode === "existing" ? !customerId : !newCustomer.name.trim()) || !form.title.trim()}>{saving ? "Creating…" : "Create ticket"}</button></div>
   </form></div>;
 }

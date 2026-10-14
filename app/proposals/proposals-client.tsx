@@ -53,7 +53,7 @@ export function ProposalsClient() {
 
   return <div className="app-main">
     <div className="page-title-row">
-      <div><p className="page-kicker">Bids</p><h1 className="page-title">Proposals</h1><p className="page-subtitle">Numbered automatically. Revisions keep the number with R1, R2.</p></div>
+      <div><h1 className="page-title">Proposals</h1></div>
       <div className="page-actions home-actions"><Link className="action-button" href="/dashboard?new=1"><b>＋</b> New proposal</Link></div>
     </div>
     {error && <div className="error-banner" role="alert">{error}</div>}

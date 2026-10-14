@@ -6,7 +6,7 @@ export function QuotedHoursReport({ projectId, prints, editable, onSaved }: { pr
   const total = prints.reduce((sum, print) => sum + (print.quotedHours ?? 0), 0);
   const missing = prints.filter(print => print.quotedHours == null).length;
   return <section className="panel report-panel wire-report">
-    <div className="panel-head"><div><h2>Quoted hours by print</h2><p>Enter the total labor hours quoted for each print. Saved hours are included in the report PDF.</p></div><strong>{total.toLocaleString(undefined, {maximumFractionDigits:2})} hours total</strong></div>
+    <div className="panel-head"><div><h2>Quoted hours by print</h2></div><strong>{total.toLocaleString(undefined, {maximumFractionDigits:2})} hours total</strong></div>
     {!!missing && <p className="wire-report-note">{missing} {missing === 1 ? "print has" : "prints have"} no quoted hours entered yet.</p>}
     {prints.length ? <div className="report-table-wrap"><table className="report-table"><thead><tr><th>Print</th><th>Quoted labor hours</th></tr></thead><tbody>{prints.map(print => <tr key={print.id}><td><Link href={`/projects/${projectId}/prints/${print.id}`}>{print.name}</Link></td><td>{editable ? <HoursInput key={`${print.id}:${print.quotedHours}`} projectId={projectId} print={print} onSaved={onSaved} /> : print.quotedHours == null ? "Not entered" : `${print.quotedHours} hours`}</td></tr>)}</tbody></table></div> : <div className="panel-empty">Add a print to enter quoted hours.</div>}
   </section>;

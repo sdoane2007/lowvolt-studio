@@ -80,7 +80,7 @@ export function PriceBookClient() {
 
   return <div className="app-main">
     <div className="page-title-row">
-      <div><p className="page-kicker">Parts &amp; pricing</p><h1 className="page-title">Price book</h1><p className="page-subtitle">Your parts list with cost, sell price, and install labor. Project takeoffs are priced from these items automatically.</p></div>
+      <div><h1 className="page-title">Price book</h1></div>
       {data?.canManage && <div className="page-actions"><button className="action-button secondary" type="button" onClick={() => setImporting(true)}>↑ Import CSV</button><button className="action-button" type="button" onClick={() => setEditing("new")}>＋ Add part</button></div>}
     </div>
     {error && <div className="error-banner" role="alert">{error}</div>}
