@@ -101,6 +101,16 @@ export function DashboardClient() {
   const bids = useMemo(() => summarizeProposals(inWorkspace.flatMap((project) => project.proposal ? [project.proposal] : [])), [inWorkspace]);
   const openInstalls = useMemo(() => inWorkspace.filter((project) => project.install && project.install.status !== "COMPLETE")
     .sort((a, b) => (a.install?.scheduledDate || "9999").localeCompare(b.install?.scheduledDate || "9999")), [inWorkspace]);
+  // Open service calls across the user's workspaces (the board shows them for every role).
+  const [openTickets, setOpenTickets] = useState<number | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const task = window.setTimeout(async () => {
+      try { const payload = await (await fetch("/api/tickets", { cache: "no-store" })).json(); if (!cancelled && Array.isArray(payload.tickets)) setOpenTickets(payload.tickets.filter((ticket: { status: string; workspaceId: string }) => ticket.status !== "COMPLETED" && (activeWorkspaceId === "all" || ticket.workspaceId === activeWorkspaceId)).length); }
+      catch { /* the tile simply stays hidden */ }
+    }, 0);
+    return () => { cancelled = true; window.clearTimeout(task); };
+  }, [activeWorkspaceId]);
   const waiting = useMemo(() => inWorkspace.filter((project) => project.proposal?.status === "SENT").sort((a, b) => (a.proposal?.sentAt ?? 0) - (b.proposal?.sentAt ?? 0)), [inWorkspace]);
 
   async function moveProject(project: ProjectSummary) {
@@ -119,7 +129,7 @@ export function DashboardClient() {
     <div className="app-main">
       <div className="page-title-row">
         <div><p className="page-kicker">{activeWorkspaceId === "all" ? (workspaces.length === 1 ? workspaces[0].name : "All workspaces") : workspaces.find((workspace) => workspace.id === activeWorkspaceId)?.name}</p><h1 className="page-title">Today&apos;s board</h1></div>
-        <div className="page-actions home-actions"><button className="action-button" onClick={() => setCreate({ workspaceId: activeWorkspaceId === "all" ? "" : activeWorkspaceId, customerId: customerFilter !== "all" && customerFilter !== "none" ? customerFilter : "" })}><b>＋</b> Create new project</button></div>
+        <div className="page-actions home-actions">{seesPricing && <Link className="action-button secondary" href="/price-book">Price book</Link>}<button className="action-button" onClick={() => setCreate({ workspaceId: activeWorkspaceId === "all" ? "" : activeWorkspaceId, customerId: customerFilter !== "all" && customerFilter !== "none" ? customerFilter : "" })}><b>＋</b> Create new project</button></div>
       </div>
 
       {error && <div className="error-banner" role="alert">{error}</div>}
@@ -130,7 +140,7 @@ export function DashboardClient() {
         {seesPricing && <Link href="/proposals?status=APPROVED"><b>{money(bids.wonTotal)}</b><span>Won in {new Date().getFullYear()} ({bids.wonCount})</span></Link>}
         <Link href="/installs"><b>{openInstalls.length}</b><span>Active installs</span></Link>
         {!seesPricing && <button type="button" onClick={() => setProjectShelf("ACTIVE")}><b>{shelfCounts.ACTIVE}</b><span>Active projects</span></button>}
-        {seesPricing && <Link href="/proposals?status=DRAFT"><b>{bids.drafts}</b><span>Draft proposals</span></Link>}
+        {openTickets != null && <Link href="/service"><b>{openTickets}</b><span>Open service calls</span></Link>}
       </div>
 
       {seesPricing && <section className="panel home-waiting">
