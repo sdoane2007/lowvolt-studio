@@ -1,10 +1,12 @@
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
+import { ensureDailyBackup } from "../app/lib/backup";
 
 interface Env {
   ASSETS: Fetcher;
   DB: D1Database;
+  BUCKET?: R2Bucket;
   IMAGES: {
     input(stream: ReadableStream): {
       transform(options: Record<string, unknown>): {
@@ -40,6 +42,9 @@ const worker = {
       }, allowedWidths);
     }
 
+    // Nightly backup: the first request of each day saves a copy of the database to file storage
+    // after the response is sent, so nobody waits for it.
+    if (env.DB && env.BUCKET) ctx.waitUntil(ensureDailyBackup(env.DB, env.BUCKET).catch((error) => console.error("Daily backup failed", error)));
     return handler.fetch(request, env, ctx);
   },
 };
