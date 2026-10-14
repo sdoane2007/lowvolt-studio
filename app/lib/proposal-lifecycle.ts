@@ -1,5 +1,5 @@
 // Proposal numbering, revisions, and send/approve status. Pure so it can be unit tested in Node.
-import type { ProposalAdjustment, ProposalLine, ProposalPricing, ProposalSection } from "./proposal.ts";
+import type { ProposalAdjustment, ProposalLine, ProposalPricing, ProposalSection } from "./proposal";
 
 export const PROPOSAL_STATUSES = ["DRAFT", "SENT", "APPROVED", "DECLINED"] as const;
 export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];

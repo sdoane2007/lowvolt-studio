@@ -831,3 +831,69 @@ a { color: inherit; text-decoration: none; }
   /* The how-to hint only matters while drawing a cable line */
   .blueprint-stage:not(.mode-measure) .canvas-hint { display: none; }
 }
+
+/* Install jobs */
+.install-chip { display: inline-flex; align-items: center; padding: 3px 8px; border: 0; border-radius: 999px; background: #e8eef3; color: #3d5466; font: inherit; font-size: 9px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; }
+.install-chip[data-status="SCHEDULED"] { background: #e3effa; color: #12568b; }
+.install-chip[data-status="IN_PROGRESS"] { background: #fff1dc; color: #8a4b00; }
+.install-chip[data-status="ON_HOLD"] { background: #fbe9e7; color: #a32d1f; }
+.install-chip[data-status="COMPLETE"] { background: #e3f4e8; color: #1d6b35; }
+.install-chip-link { cursor: pointer; }
+.install-panel { display: grid; gap: 14px; }
+.install-card { padding: 18px 20px; }
+.install-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.install-head > div { display: flex; align-items: center; gap: 8px; }
+.install-head small { color: #607387; font-size: 12px; }
+.install-progress { margin-top: 14px; }
+.install-bar { display: flex; height: 10px; overflow: hidden; border-radius: 999px; background: #e7eef4; }
+.install-bar i { display: block; min-width: 4px; }
+.install-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; color: #4b6074; font-size: 12px; }
+.install-counts span { display: inline-flex; align-items: center; gap: 5px; }
+.install-counts i { width: 8px; height: 8px; border-radius: 50%; }
+.install-counts b { margin-left: auto; color: var(--ink); }
+.install-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0 0; padding: 16px 0 0; border: 0; border-top: 1px solid var(--line); min-width: 0; }
+.install-fields .form-field > span { display: block; margin-bottom: 5px; color: #3d5466; font-size: 11px; font-weight: 800; }
+.install-fields .full { grid-column: 1 / -1; }
+.install-fields select, .install-fields input[type="date"], .install-fields textarea { width: 100%; box-sizing: border-box; }
+.install-crew { display: flex; flex-wrap: wrap; gap: 6px; }
+.install-tech { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid #cbd8e3; border-radius: 999px; background: #fff; font-size: 13px; font-weight: 700; cursor: pointer; }
+.install-tech small { color: #7a8a99; font-size: 10px; font-weight: 700; }
+.install-save { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; color: #21815f; font-size: 12px; font-weight: 800; }
+.install-notes { margin: 14px 0 0; white-space: pre-line; color: #3d5466; font-size: 13px; }
+.install-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 5px; border: 1px solid #cbd8e3; border-radius: 10px; background: #eef4f8; }
+.install-switch button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; border: 0; border-radius: 7px; background: transparent; color: #60758a; font-size: 13px; font-weight: 900; cursor: pointer; }
+.install-switch button[aria-selected="true"] { background: #fff; color: #075f9f; box-shadow: 0 2px 8px rgba(15, 48, 75, .09); }
+.install-switch span { padding: 2px 7px; border-radius: 9px; background: #dbe6ee; color: #5f7385; font-size: 10px; }
+.install-filters { display: grid; gap: 10px; padding: 0 20px 14px; }
+.install-filters .status-chips { margin-top: 0; }
+.install-filters input { width: 100%; box-sizing: border-box; min-height: 40px; padding: 0 12px; border: 1px solid #c9d5df; border-radius: 8px; font: inherit; font-size: 14px; }
+.device-schedule { display: grid; }
+.schedule-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 14px; padding: 12px 20px; border-top: 1px solid var(--line); }
+.schedule-sheet { grid-column: 1 / -1; margin: 6px 0 0; font-size: 11px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; }
+.schedule-sheet a { color: #075f9f; }
+.schedule-main { display: grid; gap: 2px; min-width: 0; }
+.schedule-main b { color: var(--ink); font-size: 14px; }
+.schedule-main span { color: #3d5466; font-size: 13px; }
+.schedule-main small { color: #6e7e8e; font-size: 11px; overflow-wrap: anywhere; }
+.schedule-status { display: grid; grid-template-columns: repeat(4, auto); gap: 4px; }
+.schedule-status button { min-height: 34px; padding: 0 9px; border: 1px solid #cbd8e3; border-radius: 7px; background: #fff; color: #5b6f80; font-size: 11px; font-weight: 800; cursor: pointer; }
+.schedule-status button[aria-pressed="true"] { border-color: var(--status); background: var(--status); color: #fff; }
+.schedule-status button:disabled:not([aria-pressed="true"]) { opacity: .55; cursor: default; }
+.pick-list { display: grid; }
+.pick-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--line); cursor: pointer; }
+.pick-row input { width: 22px; height: 22px; }
+.pick-row b { display: block; color: var(--ink); font-size: 14px; }
+.pick-row small { display: block; color: #6e7e8e; font-size: 11px; }
+.pick-row em { color: var(--ink); font-size: 16px; font-style: normal; font-weight: 900; }
+.pick-row[data-pulled="true"] b, .pick-row[data-pulled="true"] em { color: #7a8a99; text-decoration: line-through; }
+@media (max-width: 760px) {
+  .install-card { padding: 14px; }
+  .install-fields { grid-template-columns: 1fr; }
+  .schedule-row { grid-template-columns: 1fr; padding: 12px 14px; }
+  .schedule-status { grid-template-columns: repeat(4, 1fr); }
+  .schedule-status button { padding: 0 4px; }
+  .install-filters { padding: 0 14px 12px; }
+  .pick-row { padding: 12px 14px; }
+}
+.install-late { color: #a32d1f !important; }
+a.avatar { text-decoration: none; }

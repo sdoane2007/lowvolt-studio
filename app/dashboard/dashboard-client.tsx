@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { canViewPricing, roleDetails, type ProjectRole } from "../lib/access";
 import { PROPOSAL_STATUS_LABELS, daysSince, summarizeProposals, type ProposalSummary } from "../lib/proposal-lifecycle";
+import { INSTALL_STATUS_LABELS, type InstallSummary } from "../lib/install-jobs";
 import { CustomerPicker, customerRequest, type CustomerChoice } from "../components/customer-picker";
 import { siteLabel, type CustomerSite } from "../lib/customer-sites";
 
@@ -23,6 +24,7 @@ type ProjectSummary = {
   printCount: number;
   memberCount: number;
   proposal?: ProposalSummary | null;
+  install?: InstallSummary | null;
 };
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
@@ -97,6 +99,8 @@ export function DashboardClient() {
   const inWorkspace = useMemo(() => projects.filter((project) => activeWorkspaceId === "all" || project.organizationId === activeWorkspaceId), [activeWorkspaceId, projects]);
   const seesPricing = workspaces.some((workspace) => (activeWorkspaceId === "all" || workspace.id === activeWorkspaceId) && canViewPricing(workspace.role));
   const bids = useMemo(() => summarizeProposals(inWorkspace.flatMap((project) => project.proposal ? [project.proposal] : [])), [inWorkspace]);
+  const openInstalls = useMemo(() => inWorkspace.filter((project) => project.install && project.install.status !== "COMPLETE")
+    .sort((a, b) => (a.install?.scheduledDate || "9999").localeCompare(b.install?.scheduledDate || "9999")), [inWorkspace]);
   const waiting = useMemo(() => inWorkspace.filter((project) => project.proposal?.status === "SENT").sort((a, b) => (a.proposal?.sentAt ?? 0) - (b.proposal?.sentAt ?? 0)), [inWorkspace]);
 
   async function moveProject(project: ProjectSummary) {
@@ -124,7 +128,8 @@ export function DashboardClient() {
       <div className="home-kpis" aria-label="Totals">
         {seesPricing && <Link href="/proposals?status=SENT"><b>{money(bids.openTotal)}</b><span>Open bids ({bids.openCount})</span></Link>}
         {seesPricing && <Link href="/proposals?status=APPROVED"><b>{money(bids.wonTotal)}</b><span>Won in {new Date().getFullYear()} ({bids.wonCount})</span></Link>}
-        <button type="button" onClick={() => setProjectShelf("ACTIVE")}><b>{shelfCounts.ACTIVE}</b><span>Active projects</span></button>
+        <Link href="/installs"><b>{openInstalls.length}</b><span>Active installs</span></Link>
+        {!seesPricing && <button type="button" onClick={() => setProjectShelf("ACTIVE")}><b>{shelfCounts.ACTIVE}</b><span>Active projects</span></button>}
         {seesPricing && <Link href="/proposals?status=DRAFT"><b>{bids.drafts}</b><span>Draft proposals</span></Link>}
       </div>
 
@@ -134,6 +139,14 @@ export function DashboardClient() {
           <span className="home-list-main"><b>{project.name}</b><small>{project.proposal?.number} · {project.customerName || "No customer"}</small></span>
           <span className="home-list-side"><b>{project.proposal?.total != null ? money(project.proposal.total) : "—"}</b><small>{project.proposal?.sentAt ? `sent ${relativeDate(project.proposal.sentAt)}` : ""}{project.proposal?.sentAt && daysSince(project.proposal.sentAt) >= 14 ? " · follow up" : ""}</small></span>
         </Link>)}</div>}
+      </section>}
+
+      {!!openInstalls.length && <section className="panel home-waiting">
+        <div className="panel-head"><div><h2>Upcoming installs</h2><p>Open install jobs, soonest first.</p></div><Link className="action-button secondary" href="/installs">All installs</Link></div>
+        <div className="home-list">{openInstalls.slice(0, 6).map((project) => <Link key={project.id} href={`/projects/${project.id}?tab=install`}>
+          <span className="home-list-main"><b>{project.name}</b><small>{project.install?.number} · {INSTALL_STATUS_LABELS[project.install!.status]} · {project.customerName || "No customer"}</small></span>
+          <span className="home-list-side"><b>{project.install?.scheduledDate ? new Date(`${project.install.scheduledDate}T12:00:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) : "No date"}</b><small>{project.install?.techEmails.length ? `${project.install.techEmails.length} on crew` : "No crew yet"}</small></span>
+        </Link>)}</div>
       </section>}
 
       <h2 className="home-section-title">Projects</h2>

@@ -215,6 +215,27 @@ export const projectProposals = sqliteTable("project_proposals", {
   updatedAt: integer("updated_at").notNull(),
 });
 
+// The install job for a project (one per project), created when its proposal is approved or started by the office.
+// Device progress is not copied here: it is read live from each print's layout so the blueprint and checklist always agree.
+export const installJobs = sqliteTable("install_jobs", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  projectId: text("project_id").notNull().unique().references(() => projects.id, { onDelete: "cascade" }),
+  number: text("number").notNull(),
+  // NOT_SCHEDULED, SCHEDULED, IN_PROGRESS, ON_HOLD, COMPLETE
+  status: text("status").notNull().default("NOT_SCHEDULED"),
+  scheduledDate: text("scheduled_date"),
+  techEmailsJson: text("tech_emails_json").notNull().default("[]"),
+  // Pick list: which parts have been pulled for the job, keyed by parts-report row.
+  pickedJson: text("picked_json").notNull().default("{}"),
+  notes: text("notes").notNull().default(""),
+  proposalRevision: integer("proposal_revision"),
+  createdBy: text("created_by").notNull().references(() => users.email),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+  completedAt: integer("completed_at"),
+}, table => [index("idx_install_jobs_organization").on(table.organizationId)]);
+
 // Earlier revisions of a proposal, archived when a new revision is started.
 export const proposalRevisions = sqliteTable(
   "proposal_revisions",

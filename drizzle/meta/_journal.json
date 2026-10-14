@@ -127,6 +127,13 @@
       "when": 1791500000000,
       "tag": "0017_customer_sites",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1791600000000,
+      "tag": "0018_install_jobs",
+      "breakpoints": true
     }
   ]
 }

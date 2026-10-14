@@ -5,18 +5,21 @@ import { QuotedHoursReport } from "@/app/components/quoted-hours-report";
 import { buildWireEstimate, roundedWireFeet, type WireRow } from "@/app/lib/wire-estimate";
 import { WireEstimateReport } from "@/app/components/wire-estimate-report";
 import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { canEdit, canManageMembers, canViewPricing, roleDetails, type ProjectRole } from "@/app/lib/access";
+import { canEdit, canManageMembers, canUpdateDeviceStatus, canViewPricing, roleDetails, type ProjectRole } from "@/app/lib/access";
 import { ProjectEstimate } from "@/app/components/project-estimate";
 import { deviceTypes, systems } from "@/app/lib/device-catalog";
 import { PROPOSAL_STATUS_LABELS, daysSince, type ProposalSummary } from "@/app/lib/proposal-lifecycle";
+import { INSTALL_STATUS_LABELS, type InstallJob } from "@/app/lib/install-jobs";
+import { InstallPanel } from "./install-panel";
 
 type ProjectPrint = { quotedHours?: number | null; id: string; name: string; fileName: string; mimeType: string; size: number; uploadedBy: string; createdAt: number; layoutJson?: string | null };
 import { buildDeviceReport, type ReportGrouping } from "@/app/lib/parts-report";
-type ProjectTab = "prints" | "reports" | "users";
+type ProjectTab = "prints" | "install" | "reports" | "users";
 
 type ProjectData = {
   project: { id: string; organizationId: string | null; name: string; siteName: string; address: string; companyName: string; status: "ACTIVE" | "STORED"; updatedAt: number; customer?: { id: string; name: string } | null };
   proposal?: ProposalSummary | null;
+  installJob?: InstallJob | null;
   role: ProjectRole;
   currentUserEmail: string;
   members: { email: string; displayName: string; role: ProjectRole; addedAt: number }[];
@@ -247,6 +250,7 @@ export function ProjectClient({ projectId, initialTab = "prints" }: { projectId:
       <div className="job-tags">
         {data.proposal?.number && <span className="job-number">{data.proposal.number}</span>}
         {priced && <span className="proposal-chip" data-status={data.proposal?.status ?? "NONE"}>{data.proposal ? PROPOSAL_STATUS_LABELS[data.proposal.status] : "No proposal yet"}</span>}
+        {data.installJob && <button type="button" className="install-chip install-chip-link" data-status={data.installJob.status} onClick={() => setActiveTab("install")}>{data.installJob.number} · {INSTALL_STATUS_LABELS[data.installJob.status]}</button>}
         {project.status === "STORED" && <span className="proposal-chip">Stored</span>}
         <span className="job-role">{roleDetails[role].label} access</span>
       </div>
@@ -277,6 +281,7 @@ export function ProjectClient({ projectId, initialTab = "prints" }: { projectId:
 
     <nav className="project-tabs" role="tablist" aria-label="Project sections">
       <button type="button" role="tab" aria-selected={activeTab === "prints"} className={activeTab === "prints" ? "active" : ""} onClick={() => setActiveTab("prints")}>Plans <span>{prints.length}</span></button>
+      <button type="button" role="tab" aria-selected={activeTab === "install"} className={activeTab === "install" ? "active" : ""} onClick={() => { setActiveTab("install"); void load(); }}>Install <span>{data.installJob ? INSTALL_STATUS_LABELS[data.installJob.status] : "—"}</span></button>
       <button type="button" role="tab" aria-selected={activeTab === "reports"} className={activeTab === "reports" ? "active" : ""} onClick={() => { setActiveTab("reports"); setEstimateRefresh(value => value + 1); void load(); }}>Parts &amp; reports <span>{reportTotals.devices}</span></button>
       <button type="button" role="tab" aria-selected={activeTab === "users"} className={activeTab === "users" ? "active" : ""} onClick={() => setActiveTab("users")}>Team <span>{members.length}</span></button>
     </nav>
@@ -313,6 +318,7 @@ export function ProjectClient({ projectId, initialTab = "prints" }: { projectId:
       {activeTab === "reports" && <QuotedHoursReport projectId={projectId} prints={prints} editable={canEdit(role)} onSaved={(id, quotedHours, updatedAt) => setData(current => current ? { ...current, project: { ...current.project, updatedAt }, prints: current.prints.map(print => print.id === id ? { ...print, quotedHours } : print) } : current)} />}
       {activeTab === "reports" && <WireEstimateReport projectId={projectId} projectName={project.name} prints={prints} />}
 
+      {activeTab === "install" && <InstallPanel key={data.installJob?.id || "none"} projectId={projectId} projectName={project.name} installJob={data.installJob ?? null} canManage={canEdit(role)} canUpdate={canUpdateDeviceStatus(role)} members={members} prints={prints} partRows={partRows} onJobChanged={(installJob) => setData(current => current ? { ...current, installJob } : current)} />}
       {activeTab === "users" && <section className="panel">
         <div className="panel-head"><div><h2>Company workspace users</h2><p>Workspace roles apply across this company’s projects and prints.</p></div>{canManageMembers(role) && <button className="action-button secondary" onClick={() => setShowMember(true)}>Add workspace user</button>}</div>
         <div className="member-list">{members.map((member) => { const canEditRole = canManageMembers(role) && member.role !== "OWNER" && member.email !== currentUserEmail && (role === "OWNER" || member.role !== "ADMIN"); const canRemove = canEditRole; return <div className="member-row" key={member.email}><span className="avatar">{initials(member.displayName)}</span><div><strong>{member.displayName}</strong><span>{member.email}</span></div><div className="member-actions">{canEditRole ? <select className="member-role-select" aria-label={`User level for ${member.displayName || member.email}`} value={member.role} disabled={updatingMember === member.email} onChange={(event) => void updateMemberRole(member, event.target.value as ProjectRole)}>{editableRoleOptions(role).map((option) => <option key={option} value={option}>{roleDetails[option].label}</option>)}</select> : <span className="member-role">{roleDetails[member.role].label}</span>}{canRemove && <button type="button" className="danger-link" disabled={removingMember === member.email || updatingMember === member.email} onClick={() => void removeMember(member)}>{removingMember === member.email ? "Removing…" : "Remove"}</button>}</div></div>; })}</div>
