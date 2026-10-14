@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { roleDetails, type ProjectRole } from "../lib/access";
-import { PROPOSAL_STATUS_LABELS, summarizeProposals, type ProposalStatus } from "../lib/proposal-lifecycle";
+import { canViewPricing, roleDetails, type ProjectRole } from "../lib/access";
+import { PROPOSAL_STATUS_LABELS, daysSince, summarizeProposals, type ProposalSummary } from "../lib/proposal-lifecycle";
 import { CustomerPicker, customerRequest, type CustomerChoice } from "../components/customer-picker";
 
 type ProjectSummary = {
@@ -21,7 +21,7 @@ type ProjectSummary = {
   updatedAt: number;
   printCount: number;
   memberCount: number;
-  proposal?: { number: string; status: ProposalStatus; revision: number; total: number | null; sentAt: number | null; decidedAt: number | null } | null;
+  proposal?: ProposalSummary | null;
 };
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
@@ -92,11 +92,11 @@ export function DashboardClient() {
     });
   }, [activeWorkspaceId, customerFilter, projectShelf, projects, query]);
 
-  // Bid totals for the selected workspace across both shelves, so stored jobs still count toward the year.
-  const bids = useMemo(() => {
-    const rows = projects.filter((project) => project.proposal && (activeWorkspaceId === "all" || project.organizationId === activeWorkspaceId)).map((project) => project.proposal!);
-    return rows.length ? summarizeProposals(rows) : null;
-  }, [activeWorkspaceId, projects]);
+  // Board totals for the selected workspace across both shelves, so stored jobs still count toward the year.
+  const inWorkspace = useMemo(() => projects.filter((project) => activeWorkspaceId === "all" || project.organizationId === activeWorkspaceId), [activeWorkspaceId, projects]);
+  const seesPricing = workspaces.some((workspace) => (activeWorkspaceId === "all" || workspace.id === activeWorkspaceId) && canViewPricing(workspace.role));
+  const bids = useMemo(() => summarizeProposals(inWorkspace.flatMap((project) => project.proposal ? [project.proposal] : [])), [inWorkspace]);
+  const waiting = useMemo(() => inWorkspace.filter((project) => project.proposal?.status === "SENT").sort((a, b) => (a.proposal?.sentAt ?? 0) - (b.proposal?.sentAt ?? 0)), [inWorkspace]);
 
   async function moveProject(project: ProjectSummary) {
     const status = project.status === "STORED" ? "ACTIVE" : "STORED";
@@ -113,25 +113,36 @@ export function DashboardClient() {
   return (
     <div className="app-main">
       <div className="page-title-row">
-        <div><p className="page-kicker">Independent company workspaces</p><h1 className="page-title">Your projects</h1><p className="page-subtitle">Each company workspace keeps its users, customers, projects, prints, and permissions separate.</p></div>
-        <div className="page-actions"><Link className="action-button secondary" href="/customers">Customers</Link><Link className="action-button secondary" href="/team">Manage company</Link><button className="action-button" onClick={() => setCreate({ workspaceId: activeWorkspaceId === "all" ? "" : activeWorkspaceId, customerId: customerFilter !== "all" && customerFilter !== "none" ? customerFilter : "" })}><b>＋</b> Create new project</button></div>
+        <div><p className="page-kicker">{activeWorkspaceId === "all" ? (workspaces.length === 1 ? workspaces[0].name : "All workspaces") : workspaces.find((workspace) => workspace.id === activeWorkspaceId)?.name}</p><h1 className="page-title">Today&apos;s board</h1></div>
+        <div className="page-actions home-actions"><button className="action-button" onClick={() => setCreate({ workspaceId: activeWorkspaceId === "all" ? "" : activeWorkspaceId, customerId: customerFilter !== "all" && customerFilter !== "none" ? customerFilter : "" })}><b>＋</b> Create new project</button></div>
       </div>
 
       {error && <div className="error-banner" role="alert">{error}</div>}
 
+
+      <div className="home-kpis" aria-label="Totals">
+        {seesPricing && <Link href="/proposals?status=SENT"><b>{money(bids.openTotal)}</b><span>Open bids ({bids.openCount})</span></Link>}
+        {seesPricing && <Link href="/proposals?status=APPROVED"><b>{money(bids.wonTotal)}</b><span>Won in {new Date().getFullYear()} ({bids.wonCount})</span></Link>}
+        <button type="button" onClick={() => setProjectShelf("ACTIVE")}><b>{shelfCounts.ACTIVE}</b><span>Active projects</span></button>
+        {seesPricing && <Link href="/proposals?status=DRAFT"><b>{bids.drafts}</b><span>Draft proposals</span></Link>}
+      </div>
+
+      {seesPricing && <section className="panel home-waiting">
+        <div className="panel-head"><div><h2>Waiting on approval</h2><p>{waiting.length ? "Sent proposals, oldest first. Follow up on the ones that have sat the longest." : "No proposals out right now. Mark a proposal as sent and it shows up here."}</p></div><Link className="action-button secondary" href="/proposals">All proposals</Link></div>
+        {!!waiting.length && <div className="home-list">{waiting.map((project) => <Link key={project.id} href={`/projects/${project.id}/proposal`}>
+          <span className="home-list-main"><b>{project.name}</b><small>{project.proposal?.number} · {project.customerName || "No customer"}</small></span>
+          <span className="home-list-side"><b>{project.proposal?.total != null ? money(project.proposal.total) : "—"}</b><small>{project.proposal?.sentAt ? `sent ${relativeDate(project.proposal.sentAt)}` : ""}{project.proposal?.sentAt && daysSince(project.proposal.sentAt) >= 14 ? " · follow up" : ""}</small></span>
+        </Link>)}</div>}
+      </section>}
+
+      <h2 className="home-section-title">Projects</h2>
       <nav className="project-shelf-tabs" aria-label="Project storage">
         <button type="button" className={projectShelf === "ACTIVE" ? "active" : ""} aria-pressed={projectShelf === "ACTIVE"} onClick={() => setProjectShelf("ACTIVE")}><span>Active projects</span><b>{shelfCounts.ACTIVE}</b></button>
         <button type="button" className={projectShelf === "STORED" ? "active" : ""} aria-pressed={projectShelf === "STORED"} onClick={() => setProjectShelf("STORED")}><span>Stored projects</span><b>{shelfCounts.STORED}</b></button>
       </nav>
 
-      {bids && <div className="bid-summary" aria-label="Proposal totals">
-        <div><span>Open bids</span><b>{money(bids.openTotal)}</b><small>{bids.openCount} sent, waiting on the customer</small></div>
-        <div><span>Won this year</span><b>{money(bids.wonTotal)}</b><small>{bids.wonCount} approved</small></div>
-        <div><span>Drafts</span><b>{bids.drafts}</b><small>{bids.declinedCount} declined</small></div>
-      </div>}
-
       <div className="dashboard-toolbar">
-        <label className="workspace-filter"><span className="sr-only">Filter by company workspace</span><select value={activeWorkspaceId} onChange={(event) => { setActiveWorkspaceId(event.target.value); setCustomerFilter("all"); }}><option value="all">All company workspaces</option>{workspaces.map((workspace) => <option value={workspace.id} key={workspace.id}>{workspace.name}</option>)}</select></label>
+        {workspaces.length > 1 && <label className="workspace-filter"><span className="sr-only">Filter by company workspace</span><select value={activeWorkspaceId} onChange={(event) => { setActiveWorkspaceId(event.target.value); setCustomerFilter("all"); }}><option value="all">All company workspaces</option>{workspaces.map((workspace) => <option value={workspace.id} key={workspace.id}>{workspace.name}</option>)}</select></label>}
         <label className="workspace-filter"><span className="sr-only">Filter by customer</span><select value={customerFilter} onChange={(event) => setCustomerFilter(event.target.value)}><option value="all">All customers</option>{customerOptions.map(([id, name]) => <option value={id} key={id}>{name}</option>)}<option value="none">No customer</option></select></label>
         <label className="search-box"><span className="sr-only">Search projects</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by project, customer, site, or address…" /></label>
         <span className="toolbar-meta">{filtered.length} {filtered.length === 1 ? "project" : "projects"}</span>

@@ -8,13 +8,15 @@ import { Fragment, FormEvent, useCallback, useEffect, useMemo, useState } from "
 import { canEdit, canManageMembers, canViewPricing, roleDetails, type ProjectRole } from "@/app/lib/access";
 import { ProjectEstimate } from "@/app/components/project-estimate";
 import { deviceTypes, systems } from "@/app/lib/device-catalog";
+import { PROPOSAL_STATUS_LABELS, daysSince, type ProposalSummary } from "@/app/lib/proposal-lifecycle";
 
 type ProjectPrint = { quotedHours?: number | null; id: string; name: string; fileName: string; mimeType: string; size: number; uploadedBy: string; createdAt: number; layoutJson?: string | null };
 import { buildDeviceReport, type ReportGrouping } from "@/app/lib/parts-report";
 type ProjectTab = "prints" | "reports" | "users";
 
 type ProjectData = {
-  project: { id: string; organizationId: string | null; name: string; siteName: string; address: string; companyName: string; status: "ACTIVE" | "STORED"; updatedAt: number };
+  project: { id: string; organizationId: string | null; name: string; siteName: string; address: string; companyName: string; status: "ACTIVE" | "STORED"; updatedAt: number; customer?: { id: string; name: string } | null };
+  proposal?: ProposalSummary | null;
   role: ProjectRole;
   currentUserEmail: string;
   members: { email: string; displayName: string; role: ProjectRole; addedAt: number }[];
@@ -235,24 +237,48 @@ export function ProjectClient({ projectId, initialTab = "prints" }: { projectId:
     finally { setExportingReport(false); }
   }
 
-  if (!data) return <div className="app-main"><Link className="detail-back" href="/dashboard">← Back to projects</Link>{error ? <div className="error-banner">{error}</div> : <div className="loading-line" />}</div>;
+  if (!data) return <div className="app-main"><Link className="detail-back" href="/dashboard">← Home</Link>{error ? <div className="error-banner">{error}</div> : <div className="loading-line" />}</div>;
 
   const { project, role, currentUserEmail, members, prints } = data;
+  const priced = Boolean(project.organizationId) && canViewPricing(role);
   return <div className="app-main">
-    <Link className="detail-back" href="/dashboard">← Back to projects</Link>
-    <div className="page-title-row">
-      <div><p className="page-kicker">{roleDetails[role].label} access · {project.status === "STORED" ? "Stored project" : "Active project"}</p><h1 className="page-title">{project.name}</h1><p className="page-subtitle">{project.siteName || "Unnamed site"}{project.address ? ` · ${project.address}` : ""}</p><div className="detail-meta"><span>▤ {prints.length} prints</span><span>● {members.length} users</span><span>Updated {new Date(project.updatedAt).toLocaleDateString()}</span></div></div>
-      <div className="page-actions project-page-actions">{canEdit(role) && <button type="button" className="action-button secondary" aria-expanded={editingDetails} onClick={() => { setEditingDetails(true); setDetailsSaved(false); }}>Edit project</button>}{role === "OWNER" && <button className="action-button secondary" onClick={removeProject}>Delete project</button>}{canEdit(role) && <button className="action-button secondary" disabled={movingProject} onClick={() => void moveProject()}>{movingProject ? "Moving…" : project.status === "STORED" ? "Restore to active" : "Move to stored"}</button>}{canEdit(role) && <button className="action-button" onClick={() => setShowUpload(true)}>＋ Upload print</button>}</div>
+    <Link className="detail-back" href="/dashboard">← Home</Link>
+    <div className="job-head">
+      <div className="job-tags">
+        {data.proposal?.number && <span className="job-number">{data.proposal.number}</span>}
+        {priced && <span className="proposal-chip" data-status={data.proposal?.status ?? "NONE"}>{data.proposal ? PROPOSAL_STATUS_LABELS[data.proposal.status] : "No proposal yet"}</span>}
+        {project.status === "STORED" && <span className="proposal-chip">Stored</span>}
+        <span className="job-role">{roleDetails[role].label} access</span>
+      </div>
+      <h1 className="page-title">{project.name}</h1>
+      <p className="page-subtitle">{project.customer ? <Link href="/customers" className="job-customer">{project.customer.name}</Link> : "No customer"}{` · ${project.siteName || "Unnamed site"}`}{project.address ? ` · ${project.address}` : ""}</p>
+      <div className="detail-meta"><span>▤ {prints.length} prints</span><span>● {members.length} users</span><span>Updated {new Date(project.updatedAt).toLocaleDateString()}</span></div>
+      <div className="job-actions">
+        {priced && <Link className="action-button" href={`/projects/${projectId}/proposal`}>{data.proposal ? "Open proposal" : "Start proposal"}</Link>}
+        {canEdit(role) && <button className={`action-button${priced ? " secondary" : ""}`} onClick={() => setShowUpload(true)}>＋ Upload print</button>}
+        {canEdit(role) && <details className="job-more">
+          <summary className="action-button secondary">More</summary>
+          <div className="job-more-menu">
+            <button type="button" aria-expanded={editingDetails} onClick={(event) => { (event.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); setEditingDetails(true); setDetailsSaved(false); }}>Edit project</button>
+            <button type="button" disabled={movingProject} onClick={(event) => { (event.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); void moveProject(); }}>{movingProject ? "Moving…" : project.status === "STORED" ? "Restore to active" : "Move to stored"}</button>
+            {role === "OWNER" && <button type="button" className="danger" onClick={removeProject}>Delete project</button>}
+          </div>
+        </details>}
+      </div>
     </div>
+    {priced && <Link className="job-proposal" href={`/projects/${projectId}/proposal`} data-status={data.proposal?.status ?? "NONE"}>
+      <span><b>{data.proposal ? `Proposal ${data.proposal.number}` : "Proposal"}</b><small>{proposalNextStep(data.proposal)}</small></span>
+      <span className="job-proposal-total">{data.proposal?.total != null ? data.proposal.total.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }) : ""}<i aria-hidden="true">→</i></span>
+    </Link>}
     {error && <div className="error-banner">{error}</div>}
 
     {detailsSaved && <p role="status">Project information saved.</p>}
     {editingDetails && canEdit(role) && <ProjectDetailsForm project={project} onCancel={() => setEditingDetails(false)} onSaved={changes => { setData(current => current ? { ...current, project: { ...current.project, ...changes } } : current); setEditingDetails(false); setDetailsSaved(true); }} />}
 
     <nav className="project-tabs" role="tablist" aria-label="Project sections">
-      <button type="button" role="tab" aria-selected={activeTab === "prints"} className={activeTab === "prints" ? "active" : ""} onClick={() => setActiveTab("prints")}>Prints <span>{prints.length}</span></button>
-      <button type="button" role="tab" aria-selected={activeTab === "reports"} className={activeTab === "reports" ? "active" : ""} onClick={() => { setActiveTab("reports"); setEstimateRefresh(value => value + 1); void load(); }}>Reports <span>{reportTotals.devices}</span></button>
-      <button type="button" role="tab" aria-selected={activeTab === "users"} className={activeTab === "users" ? "active" : ""} onClick={() => setActiveTab("users")}>Users <span>{members.length}</span></button>
+      <button type="button" role="tab" aria-selected={activeTab === "prints"} className={activeTab === "prints" ? "active" : ""} onClick={() => setActiveTab("prints")}>Plans <span>{prints.length}</span></button>
+      <button type="button" role="tab" aria-selected={activeTab === "reports"} className={activeTab === "reports" ? "active" : ""} onClick={() => { setActiveTab("reports"); setEstimateRefresh(value => value + 1); void load(); }}>Parts &amp; reports <span>{reportTotals.devices}</span></button>
+      <button type="button" role="tab" aria-selected={activeTab === "users"} className={activeTab === "users" ? "active" : ""} onClick={() => setActiveTab("users")}>Team <span>{members.length}</span></button>
     </nav>
 
     <div className="project-tab-panel">
@@ -261,6 +287,7 @@ export function ProjectClient({ projectId, initialTab = "prints" }: { projectId:
         {prints.length ? <div className="print-list">{prints.map((print) => <div className="print-row" key={print.id}><div className="file-icon">{print.mimeType === "application/pdf" ? "PDF" : "IMG"}</div><div>{renamingPrint === print.id ? <RenamePrintForm projectId={projectId} print={print} onCancel={() => setRenamingPrint("")} onSaved={(name, updatedAt) => { setData(current => current ? { ...current, project: { ...current.project, updatedAt }, prints: current.prints.map(item => item.id === print.id ? { ...item, name } : item) } : current); setRenamingPrint(""); }} /> : <strong>{print.name}</strong>}<span>{print.fileName} · {formatBytes(print.size)}</span></div><div><Link className="print-open" href={`/projects/${projectId}/prints/${print.id}`}>Open in Studio</Link>{canEdit(role) && <button type="button" className="print-duplicate" onClick={() => setRenamingPrint(print.id)} disabled={!!renamingPrint || !!duplicatingPrint} aria-label={`Rename print ${print.name}`}>Rename</button>}{canEdit(role) && <button type="button" className="print-duplicate" disabled={!!duplicatingPrint} onClick={() => void duplicatePrint(print)} aria-label={`Duplicate print ${print.name}`}>{duplicatingPrint === print.id ? "Duplicating…" : "Duplicate print"}</button>}<span className="print-status">Ready</span><span>{new Date(print.createdAt).toLocaleDateString()}</span></div></div>)}</div> : <div className="panel-empty"><b>No prints uploaded yet</b>Add the first plan sheet for this site.</div>}
       </section>}
 
+      {activeTab === "reports" && data.project.organizationId && canViewPricing(role) && <ProjectEstimate organizationId={data.project.organizationId} rows={partRows} refreshKey={estimateRefresh} />}
       {activeTab === "reports" && <section className="panel report-panel">
         <div className="panel-head"><div><h2>Parts report</h2><p>Parts and quantities from every page, including door-package devices and one matching wall plate per single, dual, or quad data drop. The PDF includes quoted hours and wire estimates.</p></div><button type="button" className="action-button secondary report-download" onClick={() => void downloadReportPdf()} disabled={exportingReport || !prints.length}>{exportingReport ? "Preparing PDF…" : "↓ Download report PDF"}</button></div>
         {preparedReport && <p role="status">Your report is ready. <a href={preparedReport.url} download={preparedReport.name}>Download prepared PDF</a></p>}
@@ -283,7 +310,6 @@ export function ProjectClient({ projectId, initialTab = "prints" }: { projectId:
         </table></div> : <div className="panel-empty"><b>No devices to report yet</b>Place devices on a project print and they will appear here automatically.</div>}
       </section>}
 
-      {activeTab === "reports" && data.project.organizationId && canViewPricing(role) && <ProjectEstimate organizationId={data.project.organizationId} rows={partRows} refreshKey={estimateRefresh} />}
       {activeTab === "reports" && <QuotedHoursReport projectId={projectId} prints={prints} editable={canEdit(role)} onSaved={(id, quotedHours, updatedAt) => setData(current => current ? { ...current, project: { ...current.project, updatedAt }, prints: current.prints.map(print => print.id === id ? { ...print, quotedHours } : print) } : current)} />}
       {activeTab === "reports" && <WireEstimateReport projectId={projectId} projectName={project.name} prints={prints} />}
 
@@ -440,4 +466,16 @@ async function readApiPayload(response: Response): Promise<ApiPayload> {
     if (response.status === 413 || text.toLowerCase().includes("payload too large")) return { error: "One upload part was rejected as too large. Please retry the print." };
     return { error: text.slice(0, 220) || "The server returned an unreadable response." };
   }
+}
+
+/** One line telling the office what to do next with this job's proposal. */
+function proposalNextStep(proposal: ProposalSummary | null | undefined) {
+  if (!proposal) return "Not started. Place devices on the plans, then build the proposal.";
+  if (proposal.status === "DRAFT") return proposal.revision ? `Revision ${proposal.revision} draft. Finish it and mark it as sent.` : "Draft. Finish it and mark it as sent.";
+  if (proposal.status === "SENT") {
+    const days = proposal.sentAt ? daysSince(proposal.sentAt) : 0;
+    return `Sent ${days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"} ago`}. Waiting on the customer.${days >= 14 ? " Time to follow up." : ""}`;
+  }
+  if (proposal.status === "APPROVED") return "Approved by the customer.";
+  return "Declined. Create a revision to re-bid.";
 }

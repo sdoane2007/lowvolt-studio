@@ -81,6 +81,14 @@ export function cleanPricingSnapshot(raw: unknown): ProposalPricing | null {
 /** A revision as shown in the history list and the dashboard. */
 export type ProposalRevisionSummary = { revision: number; number: string; status: ProposalStatus; total: number | null; sentAt: number | null; decidedAt: number | null; closedAt: number | null };
 
+/** One project's proposal as shown on the dashboard, proposals list, and job page. Total is only known once sent (frozen). */
+export type ProposalSummary = { number: string; status: ProposalStatus; revision: number; total: number | null; sentAt: number | null; decidedAt: number | null; updatedAt: number };
+
+/** Whole days since a timestamp, for "sent 4 days ago". */
+export function daysSince(timestamp: number, now = Date.now()) {
+  return Math.max(0, Math.floor((now - timestamp) / 86_400_000));
+}
+
 /** Dashboard totals: open bids are sent and waiting, won is approved in the given year. */
 export function summarizeProposals(rows: { status: ProposalStatus; total: number | null; decidedAt: number | null }[], year = new Date().getFullYear()) {
   const summary = { drafts: 0, openCount: 0, openTotal: 0, wonCount: 0, wonTotal: 0, declinedCount: 0 };
