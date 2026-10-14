@@ -798,3 +798,36 @@ a { color: inherit; text-decoration: none; }
 .site-card .site-notes { white-space: pre-line; color: #6e7e8e; font-style: italic; }
 .site-card-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #edf2f6; color: #6e7e8e; font-size: 11px; font-weight: 800; }
 .site-card-foot > span:last-child { display: flex; flex-wrap: wrap; gap: 10px; }
+/* Phone print editor: one row of tools, folded device library, more room for the print */
+.mobile-tools-toggle, .mobile-library-bar { display: none; }
+@media (max-width: 760px) {
+  .blueprint-editor { grid-template-rows: 56px 36px auto minmax(0, 1fr); }
+  .blueprint-editor.document-view { grid-template-rows: 56px 36px minmax(0, 1fr); }
+  .print-section-tabs button { min-height: 36px; padding: 4px 6px; font-size: 12px; }
+
+  /* Collapsed toolbar: select/pan/line, Fit, page picker, and a Tools button for everything else */
+  .blueprint-editor:not(.mobile-tools-open) .editor-toolbar { flex-wrap: nowrap; overflow-x: auto; }
+  .blueprint-editor:not(.mobile-tools-open) .editor-toolbar > :not(.primary-tools):not(.zoom-tools):not(.page-tools):not(.mobile-tools-toggle) { display: none; }
+  .blueprint-editor:not(.mobile-tools-open) .zoom-tools > :not(:last-child) { display: none; }
+  .blueprint-editor:not(.mobile-tools-open) .page-tools select { max-width: 112px; }
+  .mobile-tools-toggle { display: inline-flex; align-items: center; order: 99; flex-shrink: 0; min-height: 34px; padding: 0 12px; border: 1px solid #2d5b84; border-radius: 7px; background: #0e3354; color: #fff; font-size: 12px; font-weight: 900; }
+  .mobile-tools-open .mobile-tools-toggle { background: var(--blue); border-color: var(--blue); }
+  .editor-toolbar .tool-group button span { display: none; }
+
+  /* Device library folds to a bar; opening it gives it the lower part of the screen */
+  .editor-body { grid-template-rows: minmax(0, 1fr) auto; }
+  .mobile-library-open .editor-body { grid-template-rows: minmax(0, 1fr) min(46dvh, 380px); }
+  .mobile-library-bar { display: grid; grid-template-columns: 1fr auto; gap: 8px; flex-shrink: 0; }
+  .mobile-library-bar button { min-height: 40px; padding: 0 14px; border: 1px solid #c9d7e3; border-radius: 8px; background: #fff; color: var(--ink); font-size: 13px; font-weight: 900; }
+  .mobile-library-bar .mobile-library-toggle { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .mobile-library-open .mobile-library-bar .mobile-library-toggle { background: #fff; border-color: #c9d7e3; color: var(--ink); }
+  .mobile-library-bar .mobile-ai-button { background: linear-gradient(135deg, #087cf7, #3445a7); border-color: #3445a7; color: #fff; }
+  .device-library > .ai-assist-button { display: none; }
+  .blueprint-editor:not(.mobile-library-open) .device-library > :not(.mobile-library-bar) { display: none; }
+  .blueprint-editor:not(.mobile-library-open) .device-library { padding-block: 6px; }
+  .mobile-library-open .device-library { overflow-y: auto; }
+  .mobile-library-open .mobile-library-bar { margin-bottom: 8px; }
+
+  /* The how-to hint only matters while drawing a cable line */
+  .blueprint-stage:not(.mode-measure) .canvas-hint { display: none; }
+}
