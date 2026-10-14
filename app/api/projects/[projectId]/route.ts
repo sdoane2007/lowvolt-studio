@@ -1,7 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { organizationMembers, organizations, prints, projectMembers, projects, users } from "@/db/schema";
 import { apiError, getProjectRole, requireApiUser } from "@/app/lib/api";
-import { canEdit, canEditSystemInfo } from "@/app/lib/access";
+import { canEdit, canEditSystemInfo, canViewPricing } from "@/app/lib/access";
+import { proposalSummaries } from "@/app/lib/proposal-server";
 import { findWorkspaceCustomer, projectCustomer } from "@/app/lib/customers-server";
 
 type RouteContext = { params: Promise<{ projectId: string }> };
@@ -35,7 +36,9 @@ export async function GET(request: Request, context: RouteContext) {
       scopeOfWork: parseProjectDocument(printScopeJson) || legacyScopeOfWork,
       systemInfo: parseProjectDocument(printSystemJson) || legacySystemInfo,
     }));
-    return Response.json({ project: { ...projectDetails, customer, companyLogoUrl: organization?.logoStorageKey ? `/api/workspaces/${organization.id}/logo?v=${organization.updatedAt}` : null }, role, currentUserEmail: auth.user.email, members, prints: projectPrints });
+    // The job page shows the proposal's number and status; only roles that can see pricing get it.
+    const proposal = !requestedPrintId && project.organizationId && canViewPricing(role) ? (await proposalSummaries(auth.db, [projectId])).get(projectId) ?? null : null;
+    return Response.json({ proposal, project: { ...projectDetails, customer, companyLogoUrl: organization?.logoStorageKey ? `/api/workspaces/${organization.id}/logo?v=${organization.updatedAt}` : null }, role, currentUserEmail: auth.user.email, members, prints: projectPrints });
   } catch (error) { return apiError(error); }
 }
 

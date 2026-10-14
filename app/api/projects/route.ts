@@ -1,9 +1,8 @@
-import { desc, eq, inArray, sql } from "drizzle-orm";
-import { customers, organizationMembers, organizations, prints, projectMembers, projectProposals, projects } from "@/db/schema";
+import { desc, eq, sql } from "drizzle-orm";
+import { customers, organizationMembers, organizations, prints, projectMembers, projects } from "@/db/schema";
 import { apiError, requireApiUser } from "@/app/lib/api";
 import { canEdit, canViewPricing, isProjectRole, type ProjectRole } from "@/app/lib/access";
-import { parseStoredJson } from "@/app/lib/proposal";
-import { cleanPricingSnapshot, cleanStatus, displayNumber } from "@/app/lib/proposal-lifecycle";
+import { proposalSummaries } from "@/app/lib/proposal-server";
 import { cleanCustomer, customerProblem, findCustomerByName, type CustomerInput } from "@/app/lib/customers";
 import { findWorkspaceCustomer, workspaceCustomerNames } from "@/app/lib/customers-server";
 
@@ -51,18 +50,7 @@ export async function GET() {
     }
     const rows = [...byId.values()].sort((left, right) => right.updatedAt - left.updatedAt);
     // Proposal status and frozen totals, only for roles that can see pricing.
-    const pricedIds = rows.filter((row) => isProjectRole(row.role) && canViewPricing(row.role)).map((row) => row.id);
-    const proposals = new Map<string, { number: string; status: ReturnType<typeof cleanStatus>; revision: number; total: number | null; sentAt: number | null; decidedAt: number | null }>();
-    for (let start = 0; start < pricedIds.length; start += 90) {
-      const chunk = pricedIds.slice(start, start + 90);
-      const proposalRows = await context.db.select({ projectId: projectProposals.projectId, proposalJson: projectProposals.proposalJson, status: projectProposals.status, revision: projectProposals.revision, pricingJson: projectProposals.pricingJson, sentAt: projectProposals.sentAt, decidedAt: projectProposals.decidedAt })
-        .from(projectProposals).where(inArray(projectProposals.projectId, chunk));
-      for (const proposal of proposalRows) {
-        const stored = parseStoredJson(proposal.proposalJson) as { number?: unknown } | null;
-        const number = typeof stored?.number === "string" ? stored.number : "";
-        proposals.set(proposal.projectId, { number: number ? displayNumber(number, proposal.revision) : "", status: cleanStatus(proposal.status), revision: proposal.revision, total: cleanPricingSnapshot(parseStoredJson(proposal.pricingJson))?.total ?? null, sentAt: proposal.sentAt, decidedAt: proposal.decidedAt });
-      }
-    }
+    const proposals = await proposalSummaries(context.db, rows.filter((row) => isProjectRole(row.role) && canViewPricing(row.role)).map((row) => row.id));
     return Response.json({ projects: rows.map((row) => ({ ...row, customerName: row.customerName ?? "", printCount: Number(row.printCount), memberCount: Number(row.memberCount), proposal: proposals.get(row.id) ?? null })) });
   } catch (error) { return apiError(error); }
 }
