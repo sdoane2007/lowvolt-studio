@@ -1,9 +1,12 @@
 // Proposal numbering, revisions, and send/approve status. Pure so it can be unit tested in Node.
 import type { ProposalAdjustment, ProposalLine, ProposalPricing, ProposalSection } from "./proposal";
 
-export const PROPOSAL_STATUSES = ["DRAFT", "SENT", "APPROVED", "DECLINED"] as const;
+export const PROPOSAL_STATUSES = ["DRAFT", "SENT", "APPROVED", "DECLINED", "EXPIRED"] as const;
 export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
-export const PROPOSAL_STATUS_LABELS: Record<ProposalStatus, string> = { DRAFT: "Draft", SENT: "Sent", APPROVED: "Approved", DECLINED: "Declined" };
+export const PROPOSAL_STATUS_LABELS: Record<ProposalStatus, string> = { DRAFT: "Draft", SENT: "Sent", APPROVED: "Approved", DECLINED: "Declined", EXPIRED: "Expired" };
+
+/** Sent proposals with no answer, and declined ones, are archived after this many days unless the job has an install. */
+export const ARCHIVE_AFTER_DAYS = 30;
 
 export const PROPOSAL_ACTIONS = ["send", "approve", "decline", "undo", "revise"] as const;
 export type ProposalAction = (typeof PROPOSAL_ACTIONS)[number];
@@ -13,9 +16,9 @@ const TRANSITIONS: Record<ProposalAction, { from: readonly ProposalStatus[]; to:
   send: { from: ["DRAFT"], to: "SENT" },
   approve: { from: ["SENT"], to: "APPROVED" },
   decline: { from: ["SENT"], to: "DECLINED" },
-  // Fixes a mis-click: puts an approved or declined proposal back to waiting on the customer.
-  undo: { from: ["APPROVED", "DECLINED"], to: "SENT" },
-  revise: { from: ["SENT", "DECLINED"], to: "DRAFT" },
+  // Fixes a mis-click, or reopens an expired bid when the customer comes back: back to waiting on the customer.
+  undo: { from: ["APPROVED", "DECLINED", "EXPIRED"], to: "SENT" },
+  revise: { from: ["SENT", "DECLINED", "EXPIRED"], to: "DRAFT" },
 };
 
 export function cleanStatus(value: unknown): ProposalStatus {
