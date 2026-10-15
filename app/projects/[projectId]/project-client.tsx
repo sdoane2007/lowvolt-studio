@@ -482,5 +482,6 @@ function proposalNextStep(proposal: ProposalSummary | null | undefined) {
     return `Sent ${days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"} ago`}. Waiting on the customer.${days >= 14 ? " Time to follow up." : ""}`;
   }
   if (proposal.status === "APPROVED") return "Approved by the customer.";
+  if (proposal.status === "EXPIRED") return "No answer in 30 days, so the job was archived. Open the proposal to reopen or re-bid.";
   return "Declined. Create a revision to re-bid.";
 }

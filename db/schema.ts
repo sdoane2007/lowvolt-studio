@@ -211,6 +211,9 @@ export const projectProposals = sqliteTable("project_proposals", {
   decidedAt: integer("decided_at"),
   // Customer pricing frozen when the proposal is sent, so later price book changes do not alter what the customer saw.
   pricingJson: text("pricing_json"),
+  // When the nightly cleanup archived this job for going unanswered (or declined) for 30 days. Set once, so a job
+  // someone restores is not archived again.
+  archivedAt: integer("archived_at"),
   updatedBy: text("updated_by").notNull().references(() => users.email),
   updatedAt: integer("updated_at").notNull(),
 });

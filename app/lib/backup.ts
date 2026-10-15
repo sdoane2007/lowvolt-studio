@@ -6,6 +6,8 @@
 // platform admin can take one on demand from Company & users. scripts/backup-to-sql.mjs turns a
 // backup file back into SQL for a restore.
 
+import { archiveStaleProposals } from "./maintenance";
+
 export const BACKUP_PREFIX = "backups/db/";
 const LOCK_PREFIX = "backups/locks/";
 const PAGE_SIZE = 500;
@@ -95,7 +97,7 @@ async function pruneBackups(bucket: R2Bucket) {
 // Remembered per worker instance so most requests skip the storage check entirely.
 let checkedDay = "";
 
-/** Takes today's backup if nobody has yet. Cheap after the first call of the day; safe to call on every request. */
+/** Runs the day's housekeeping and takes today's backup if nobody has yet. Cheap after the first call of the day; safe to call on every request. */
 export async function ensureDailyBackup(db: D1Database, bucket: R2Bucket) {
   const today = dayOf(new Date());
   if (checkedDay === today) return;
@@ -107,7 +109,11 @@ export async function ensureDailyBackup(db: D1Database, bucket: R2Bucket) {
   const lock = await bucket.head(lockKey);
   if (lock && Date.now() - lock.uploaded.getTime() < 10 * 60_000) return;
   await bucket.put(lockKey, "1");
-  try { await runBackup(db, bucket, "daily"); }
+  try {
+    // Housekeeping first, so the backup reflects it. A failure here must not stop the backup.
+    try { await archiveStaleProposals(db); } catch (error) { console.error("Archiving stale proposals failed", error); }
+    await runBackup(db, bucket, "daily");
+  }
   catch (error) { checkedDay = ""; throw error; }
   finally { await bucket.delete(lockKey); }
 }

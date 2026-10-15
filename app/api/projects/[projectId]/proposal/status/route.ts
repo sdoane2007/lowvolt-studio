@@ -55,9 +55,12 @@ export async function POST(request: Request, context: RouteContext) {
       if (!reopened.length) return conflict();
     } else {
       const decidedAt = action === "undo" ? null : now;
-      const updated = await auth.db.update(projectProposals).set({ status: target, decidedAt, updatedBy: auth.user.email, updatedAt: now })
+      // Reopening an expired bid restarts its 30 days and brings the job back to the active list.
+      const reopeningExpired = action === "undo" && status === "EXPIRED";
+      const updated = await auth.db.update(projectProposals).set({ status: target, decidedAt, ...(reopeningExpired ? { sentAt: now } : {}), updatedBy: auth.user.email, updatedAt: now })
         .where(unchanged).returning({ projectId: projectProposals.projectId });
       if (!updated.length) return conflict();
+      if (reopeningExpired) await auth.db.update(projects).set({ status: "ACTIVE", updatedAt: now }).where(eq(projects.id, projectId));
       if (action === "approve") {
         // Approval turns the bid into an install job (I-2026-0001). A second approval after an undo keeps the same job.
         const [project] = await auth.db.select({ organizationId: projects.organizationId }).from(projects).where(eq(projects.id, projectId)).limit(1);

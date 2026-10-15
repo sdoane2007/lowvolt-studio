@@ -76,6 +76,7 @@ const ACTION_DONE: Record<ProposalAction, string> = {
   undo: "Proposal is back to waiting on the customer.", revise: "",
 };
 const STATUS_HELP: Record<ProposalStatus, string> = {
+  EXPIRED: "No answer within 30 days, so this job was archived. Reopen it if the customer comes back, or create a revision to re-bid.",
   DRAFT: "Editable. Mark it as sent when it goes to the customer.",
   SENT: "Locked and waiting on the customer. To change it, create a revision.",
   APPROVED: "The customer approved this proposal.",
@@ -167,7 +168,7 @@ export function ProposalClient({ projectId }: { projectId: string }) {
 
   async function runAction(action: ProposalAction) {
     if (!proposal || !lifecycle || !pricing || acting) return;
-    const button = ACTION_BUTTONS[action];
+    const button = action === "undo" && lifecycle.status === "EXPIRED" ? { ...ACTION_BUTTONS.undo, confirm: undefined } : ACTION_BUTTONS[action];
     if (button.confirm && !window.confirm(button.confirm)) return;
     if (action === "send" && pricing.unpriced > 0 && !window.confirm(`${pricing.unpriced} ${pricing.unpriced === 1 ? "line has" : "lines have"} no price and will show “—” to the customer. Send anyway?`)) return;
     setActing(true); setError(""); setMessage("");
@@ -259,7 +260,7 @@ export function ProposalClient({ projectId }: { projectId: string }) {
             {locked && lifecycle.pricing ? ` · ${money(lifecycle.pricing.total)}` : ""}</p>
           <p className={styles.hint} style={{ marginTop: 2 }}>{STATUS_HELP[lifecycle.status]}</p>
           <div className={styles.statusActions}>
-            {allowedActions(lifecycle.status).map(action => <button key={action} type="button" className={`action-button${ACTION_BUTTONS[action].secondary ? " secondary" : ""}`} disabled={acting || saving} onClick={() => void runAction(action)}>{ACTION_BUTTONS[action].label}</button>)}
+            {allowedActions(lifecycle.status).map(action => <button key={action} type="button" className={`action-button${ACTION_BUTTONS[action].secondary ? " secondary" : ""}`} disabled={acting || saving} onClick={() => void runAction(action)}>{action === "undo" && lifecycle.status === "EXPIRED" ? "Reopen — still waiting on customer" : ACTION_BUTTONS[action].label}</button>)}
           </div>
           {revisions.length > 0 && <div className={styles.history}>
             <div className={styles.field}>Earlier revisions</div>
