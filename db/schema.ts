@@ -288,6 +288,8 @@ export const timeEntries = sqliteTable("time_entries", {
   minutes: integer("minutes").notNull().default(0),
   note: text("note").notNull().default(""),
   billable: integer("billable", { mode: "boolean" }).notNull().default(false),
+  // REGULAR, OVERTIME (time and a half), or DOUBLE (double time), for payroll.
+  payType: text("pay_type").notNull().default("REGULAR"),
   // PENDING until the office approves the week; approved time is locked and ready for payroll and QuickBooks.
   status: text("status").notNull().default("PENDING"),
   approvedBy: text("approved_by"),

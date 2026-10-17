@@ -428,6 +428,12 @@
 :where(:root[data-theme="dark"]) .time-approve-bar{background:#121921}
 :where(:root[data-theme="dark"]) .time-approve-bar span{color:#92a1b1}
 :where(:root[data-theme="dark"]) .time-day h3{color:#0d93f4}
+:where(:root[data-theme="dark"]) .time-pay button{border:1px solid #394f60;background:#121921;color:#a9bccb}
+:where(:root[data-theme="dark"]) .time-pay button[aria-checked="true"]{background:#132333;color:#0d93f4}
+:where(:root[data-theme="dark"]) .time-pay button[data-pay="OVERTIME"][aria-checked="true"]{background:#3b2c16;color:#e4c6a2}
+:where(:root[data-theme="dark"]) .time-pay button[data-pay="DOUBLE"][aria-checked="true"]{background:#361815;color:#db5343}
+:where(:root[data-theme="dark"]) .pay-tag{background:#3b2c16;color:#e4c6a2}
+:where(:root[data-theme="dark"]) .pay-tag[data-pay="DOUBLE"]{background:#361815;color:#db5343}
 @media (max-width:760px){
 :where(:root[data-theme="dark"]) .modal-actions{background:#121921}
 :where(:root[data-theme="dark"]) .mobile-library-navigation label{color:#92a3b2}

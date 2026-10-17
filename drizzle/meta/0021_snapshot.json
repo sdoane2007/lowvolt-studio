@@ -2295,6 +2295,14 @@
           "autoincrement": false,
           "default": false
         },
+        "pay_type": {
+          "name": "pay_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'REGULAR'"
+        },
         "status": {
           "name": "status",
           "type": "text",

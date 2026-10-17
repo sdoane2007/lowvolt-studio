@@ -2,13 +2,20 @@
 // Kept free of framework imports so it can be unit tested directly in Node.
 
 export type JobType = "INSTALL" | "SERVICE";
+
+export const PAY_TYPES = ["REGULAR", "OVERTIME", "DOUBLE"] as const;
+export type PayType = (typeof PAY_TYPES)[number];
+export const PAY_TYPE_LABELS: Record<PayType, string> = { REGULAR: "Regular", OVERTIME: "Overtime", DOUBLE: "Double time" };
+/** Short labels for tight spaces and the QuickBooks export. */
+export const PAY_TYPE_SHORT: Record<PayType, string> = { REGULAR: "Reg", OVERTIME: "OT", DOUBLE: "DT" };
+export const cleanPayType = (value: unknown): PayType => PAY_TYPES.includes(value as PayType) ? value as PayType : "REGULAR";
 export type EntryStatus = "PENDING" | "APPROVED";
 
 /** A time entry as the API returns it, with labels for the job and person. */
 export type TimeEntry = {
   id: string; userEmail: string; userName: string; jobType: JobType; projectId: string | null; ticketId: string | null;
   jobLabel: string; jobNumber: string; customerName: string; startedAt: number; endedAt: number | null; minutes: number;
-  note: string; billable: boolean; status: EntryStatus; approvedBy: string | null; approvedAt: number | null;
+  note: string; billable: boolean; payType: PayType; status: EntryStatus; approvedBy: string | null; approvedAt: number | null;
 };
 
 const MAX_MINUTES = 16 * 60;
@@ -71,13 +78,14 @@ export function budgetStatus(usedMinutes: number, budgetHours: number | null) {
   return { used, budget: Math.round(budgetHours * 100) / 100, percent, remaining: Math.round((budgetHours - used) * 100) / 100, state: percent > 100 ? "over" as const : percent >= 90 ? "close" as const : "ok" as const };
 }
 
-/** Totals by person for a timesheet week: hours, approved hours, and billable hours. */
-export function timesheetTotals(entries: Pick<TimeEntry, "userEmail" | "userName" | "startedAt" | "endedAt" | "minutes" | "status" | "billable">[], now = Date.now()) {
-  const people = new Map<string, { userEmail: string; userName: string; minutes: number; approvedMinutes: number; billableMinutes: number; entries: number; running: boolean }>();
+/** Totals by person for a timesheet week: hours, approved and billable hours, and hours by pay type. */
+export function timesheetTotals(entries: Pick<TimeEntry, "userEmail" | "userName" | "startedAt" | "endedAt" | "minutes" | "status" | "billable" | "payType">[], now = Date.now()) {
+  const people = new Map<string, { userEmail: string; userName: string; minutes: number; approvedMinutes: number; billableMinutes: number; byPayType: Record<PayType, number>; entries: number; running: boolean }>();
   for (const entry of entries) {
-    const person = people.get(entry.userEmail) || { userEmail: entry.userEmail, userName: entry.userName, minutes: 0, approvedMinutes: 0, billableMinutes: 0, entries: 0, running: false };
+    const person = people.get(entry.userEmail) || { userEmail: entry.userEmail, userName: entry.userName, minutes: 0, approvedMinutes: 0, billableMinutes: 0, byPayType: { REGULAR: 0, OVERTIME: 0, DOUBLE: 0 }, entries: 0, running: false };
     const minutes = entryMinutes(entry, now);
     person.minutes += minutes; person.entries += 1;
+    person.byPayType[cleanPayType(entry.payType)] += minutes;
     if (entry.status === "APPROVED") person.approvedMinutes += minutes;
     if (entry.billable) person.billableMinutes += minutes;
     if (entry.endedAt == null) person.running = true;
@@ -99,11 +107,11 @@ const localTime = (time: number) => new Date(time).toLocaleTimeString("en-US", {
  * job, hours (decimal), billable, and notes. Running timers are left out.
  */
 export function timesheetCsv(entries: TimeEntry[]) {
-  const header = ["Date", "Employee", "Employee email", "Customer", "Job", "Job type", "Start", "End", "Hours", "Billable", "Status", "Notes"];
+  const header = ["Date", "Employee", "Employee email", "Customer", "Job", "Job type", "Start", "End", "Hours", "Pay type", "Billable", "Status", "Notes"];
   const rows = entries.filter(entry => entry.endedAt != null).sort((a, b) => a.startedAt - b.startedAt).map(entry => [
     localDate(entry.startedAt), entry.userName, entry.userEmail, entry.customerName, [entry.jobNumber, entry.jobLabel].filter(Boolean).join(" "),
     entry.jobType === "SERVICE" ? "Service" : "Install", localTime(entry.startedAt), localTime(entry.endedAt!), hoursOf(entry.minutes).toFixed(2),
-    entry.billable ? "Yes" : "No", entry.status === "APPROVED" ? "Approved" : "Pending", entry.note,
+    PAY_TYPE_LABELS[cleanPayType(entry.payType)], entry.billable ? "Yes" : "No", entry.status === "APPROVED" ? "Approved" : "Pending", entry.note,
   ]);
   return [header, ...rows].map(row => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }

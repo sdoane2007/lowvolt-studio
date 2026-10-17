@@ -37,12 +37,13 @@ test('weeks run Monday to Monday', () => {
 test('timesheet totals and export', () => {
   const base = { userEmail: 'sam@x', userName: 'Sam', jobType: 'SERVICE', projectId: null, ticketId: 't', jobLabel: 'Gate reader, down', jobNumber: 'S-2026-0001', customerName: 'Acme', note: '=cmd', approvedBy: null, approvedAt: null };
   const entries = [
-    { ...base, id: '1', startedAt: Date.UTC(2026, 9, 13, 14), endedAt: Date.UTC(2026, 9, 13, 16, 30), minutes: 150, billable: true, status: 'APPROVED' },
-    { ...base, id: '2', startedAt: Date.UTC(2026, 9, 14, 14), endedAt: null, minutes: 0, billable: false, status: 'PENDING' },
+    { ...base, id: '1', startedAt: Date.UTC(2026, 9, 13, 14), endedAt: Date.UTC(2026, 9, 13, 16, 30), minutes: 150, billable: true, payType: 'OVERTIME', status: 'APPROVED' },
+    { ...base, id: '2', startedAt: Date.UTC(2026, 9, 14, 14), endedAt: null, minutes: 0, billable: false, payType: 'bogus', status: 'PENDING' },
   ];
   const [sam] = timesheetTotals(entries, Date.UTC(2026, 9, 14, 15));
   assert.deepEqual([sam.minutes, sam.approvedMinutes, sam.billableMinutes, sam.running], [210, 150, 150, true]);
+  assert.deepEqual(sam.byPayType, { REGULAR: 60, OVERTIME: 150, DOUBLE: 0 });
   const lines = timesheetCsv(entries).trim().split('\r\n');
   assert.equal(lines.length, 2);
-  assert.match(lines[1], /^10\/13\/2026,Sam,sam@x,Acme,"S-2026-0001 Gate reader, down",Service,.*,2\.50,Yes,Approved,'=cmd$/);
+  assert.match(lines[1], /^10\/13\/2026,Sam,sam@x,Acme,"S-2026-0001 Gate reader, down",Service,.*,2\.50,Overtime,Yes,Approved,'=cmd$/);
 });

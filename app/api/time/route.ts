@@ -1,7 +1,7 @@
 import { and, eq, gte, inArray, lt, or } from "drizzle-orm";
 import { timeEntries } from "@/db/schema";
 import { apiError, requireApiUser } from "@/app/lib/api";
-import { cleanEntryTimes, cleanNote } from "@/app/lib/time-tracking";
+import { cleanEntryTimes, cleanNote, cleanPayType } from "@/app/lib/time-tracking";
 import { entriesWhere, resolveJob, timeScopes } from "@/app/lib/time-server";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   } catch (error) { return apiError(error); }
 }
 
-/** Logs time on an install or service call: `{ jobType, projectId | ticketId, startedAt, endedAt, note }`. Always for the signed-in user. */
+/** Logs time on an install or service call: `{ jobType, projectId | ticketId, startedAt, endedAt, note, payType }`. Always for the signed-in user. */
 export async function POST(request: Request) {
   try {
     const auth = await requireApiUser();
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
     const id = crypto.randomUUID();
     await auth.db.insert(timeEntries).values({
       id, organizationId: job.organizationId, userEmail: auth.user.email, jobType: job.jobType, projectId: job.projectId, ticketId: job.ticketId, customerId: job.customerId,
-      ...times, note: cleanNote(payload.note), billable: typeof payload.billable === "boolean" && job.office ? payload.billable : job.billable,
+      ...times, note: cleanNote(payload.note), payType: cleanPayType(payload.payType), billable: typeof payload.billable === "boolean" && job.office ? payload.billable : job.billable,
       status: "PENDING", createdAt: now, updatedAt: now,
     });
     const [entry] = await entriesWhere(auth.db, eq(timeEntries.id, id));

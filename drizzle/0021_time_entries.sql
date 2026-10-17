@@ -11,6 +11,7 @@ CREATE TABLE `time_entries` (
 	`minutes` integer DEFAULT 0 NOT NULL,
 	`note` text DEFAULT '' NOT NULL,
 	`billable` integer DEFAULT false NOT NULL,
+	`pay_type` text DEFAULT 'REGULAR' NOT NULL,
 	`status` text DEFAULT 'PENDING' NOT NULL,
 	`approved_by` text,
 	`approved_at` integer,

@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { timeEntries } from "@/db/schema";
 import { apiError, requireApiUser } from "@/app/lib/api";
-import { cleanEntryTimes, cleanNote } from "@/app/lib/time-tracking";
+import { cleanEntryTimes, cleanNote, cleanPayType } from "@/app/lib/time-tracking";
 import { entriesWhere, timeScopes } from "@/app/lib/time-server";
 
 type RouteContext = { params: Promise<{ entryId: string }> };
@@ -19,7 +19,7 @@ async function editable(auth: NonNullable<Awaited<ReturnType<typeof requireApiUs
   return { entry, office };
 }
 
-/** Changes the start, end, note, or (office) billable flag of a pending entry. */
+/** Changes the start, end, note, pay type, or (office) billable flag of a pending entry. */
 export async function PATCH(request: Request, context: RouteContext) {
   try {
     const auth = await requireApiUser();
@@ -35,6 +35,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       Object.assign(changes, times);
     }
     if ("note" in payload) changes.note = cleanNote(payload.note);
+    if ("payType" in payload) changes.payType = cleanPayType(payload.payType);
     if ("billable" in payload && typeof payload.billable === "boolean" && found.office) changes.billable = payload.billable;
     await auth.db.update(timeEntries).set(changes).where(and(eq(timeEntries.id, entryId), eq(timeEntries.status, "PENDING")));
     const [entry] = await entriesWhere(auth.db, eq(timeEntries.id, entryId));

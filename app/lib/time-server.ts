@@ -5,7 +5,7 @@ import { canEdit, canUpdateDeviceStatus, isProjectRole } from "./access";
 import { getProjectRole, getWorkspaceRole } from "./api";
 import { cleanPricingSnapshot } from "./proposal-lifecycle";
 import { parseStoredJson } from "./proposal";
-import type { EntryStatus, JobType, TimeEntry } from "./time-tracking";
+import { cleanPayType, type EntryStatus, type JobType, type TimeEntry } from "./time-tracking";
 
 type Db = ReturnType<typeof getDb>;
 
@@ -13,7 +13,7 @@ const columns = {
   id: timeEntries.id, organizationId: timeEntries.organizationId, userEmail: timeEntries.userEmail, userName: users.displayName, jobType: timeEntries.jobType,
   projectId: timeEntries.projectId, ticketId: timeEntries.ticketId, projectName: projects.name, installNumber: installJobs.number,
   ticketNumber: serviceTickets.number, ticketTitle: serviceTickets.title, customerName: customers.name,
-  startedAt: timeEntries.startedAt, endedAt: timeEntries.endedAt, minutes: timeEntries.minutes, note: timeEntries.note, billable: timeEntries.billable,
+  startedAt: timeEntries.startedAt, endedAt: timeEntries.endedAt, minutes: timeEntries.minutes, note: timeEntries.note, billable: timeEntries.billable, payType: timeEntries.payType,
   status: timeEntries.status, approvedBy: timeEntries.approvedBy, approvedAt: timeEntries.approvedAt,
 };
 
@@ -31,7 +31,7 @@ export async function entriesWhere(db: Db, where: SQL | undefined) {
     projectId: row.projectId, ticketId: row.ticketId,
     jobLabel: row.jobType === "SERVICE" ? row.ticketTitle || "Service call" : row.projectName || "Install",
     jobNumber: row.jobType === "SERVICE" ? row.ticketNumber || "" : row.installNumber || "",
-    customerName: row.customerName || "", startedAt: row.startedAt, endedAt: row.endedAt, minutes: row.minutes, note: row.note, billable: Boolean(row.billable),
+    customerName: row.customerName || "", startedAt: row.startedAt, endedAt: row.endedAt, minutes: row.minutes, note: row.note, billable: Boolean(row.billable), payType: cleanPayType(row.payType),
     status: row.status === "APPROVED" ? "APPROVED" : "PENDING" as EntryStatus, approvedBy: row.approvedBy, approvedAt: row.approvedAt,
   }));
 }

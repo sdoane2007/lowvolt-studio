@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { TimeFields, blankTime, dayLabel, timeRange, toTimes } from "@/app/components/job-time";
-import { hoursOf, timesheetCsv, timesheetTotals, weekRange, type TimeEntry } from "@/app/lib/time-tracking";
+import { PAY_TYPES, PAY_TYPE_SHORT, hoursOf, timesheetCsv, timesheetTotals, weekRange, type TimeEntry } from "@/app/lib/time-tracking";
 
 type Job = { key: string; jobType: "INSTALL" | "SERVICE"; projectId: string | null; ticketId: string | null; label: string; customerName: string; assigned: boolean };
 
@@ -50,12 +50,12 @@ export function TimesheetClient() {
     if (!job) { setError("Choose the install or service call."); return; }
     setBusy(true); setError("");
     try {
-      const response = await fetch("/api/time", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jobType: job.jobType, projectId: job.projectId, ticketId: job.ticketId, ...toTimes(adding.date, adding.start, adding.end), note: adding.note }) });
+      const response = await fetch("/api/time", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jobType: job.jobType, projectId: job.projectId, ticketId: job.ticketId, ...toTimes(adding.date, adding.start, adding.end), note: adding.note, payType: adding.payType }) });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "The time could not be saved.");
       setMessage(`Added ${hoursOf(payload.entry.minutes)} hours on ${job.label}.`);
       // Next job of the day usually starts when this one ended.
-      setAdding(keepOpen ? { date: adding.date, start: adding.end, end: adding.end, note: "", job: "" } : null);
+      setAdding(keepOpen ? { date: adding.date, start: adding.end, end: adding.end, note: "", payType: adding.payType, job: "" } : null);
       await load();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The time could not be saved."); }
     finally { setBusy(false); }
@@ -130,7 +130,7 @@ export function TimesheetClient() {
     </div>}
 
     <section className="home-kpis time-totals">{totals.length ? totals.filter((row) => person === "all" || row.userEmail === person).map((row) => <button key={row.userEmail} type="button" onClick={() => canApprove && setPerson(person === row.userEmail ? "all" : row.userEmail)}>
-      <b>{hoursOf(row.minutes).toFixed(1)} h</b><span>{row.userName}{row.minutes > 40 * 60 ? " · over 40" : ""}</span><small>{hoursOf(row.approvedMinutes).toFixed(1)} approved · {hoursOf(row.billableMinutes).toFixed(1)} billable</small>
+      <b>{hoursOf(row.minutes).toFixed(1)} h</b><span>{row.userName}{row.minutes > 40 * 60 ? " · over 40" : ""}</span><small>{PAY_TYPES.filter((type) => row.byPayType[type] > 0).map((type) => `${PAY_TYPE_SHORT[type]} ${hoursOf(row.byPayType[type]).toFixed(1)}`).join(" · ") || "—"}</small><small>{hoursOf(row.approvedMinutes).toFixed(1)} approved · {hoursOf(row.billableMinutes).toFixed(1)} billable</small>
     </button>) : null}</section>
 
     {canApprove && !!visible.length && <div className="time-approve-bar">
@@ -146,7 +146,7 @@ export function TimesheetClient() {
             {list.map((entry) => <div key={entry.id} className="time-row" data-status={entry.status}>
               {canApprove && <input type="checkbox" aria-label="Select" checked={selected.has(entry.id)} onChange={(event) => setSelected((current) => { const next = new Set(current); if (event.target.checked) next.add(entry.id); else next.delete(entry.id); return next; })} />}
               <span className="time-row-main"><b>{jobHref(entry) ? <Link href={jobHref(entry)!}>{entry.jobNumber || entry.jobLabel}</Link> : entry.jobNumber} {entry.jobLabel}</b><small>{canApprove ? `${entry.userName} · ` : ""}{entry.customerName ? `${entry.customerName} · ` : ""}{timeRange(entry)}{entry.note ? ` · ${entry.note}` : ""}</small></span>
-              <span className="time-row-side"><b>{hoursOf(entry.minutes).toFixed(2)} h</b><small>{entry.status === "APPROVED" ? "Approved" : "Pending"}{entry.billable ? " · billable" : ""}</small></span>
+              <span className="time-row-side"><b>{hoursOf(entry.minutes).toFixed(2)} h{entry.payType !== "REGULAR" && <em className="pay-tag" data-pay={entry.payType}>{PAY_TYPE_SHORT[entry.payType]}</em>}</b><small>{entry.status === "APPROVED" ? "Approved" : "Pending"}{entry.billable ? " · billable" : ""}</small></span>
             </div>)}
           </div>)}
     </section>

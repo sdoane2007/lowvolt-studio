@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { hoursOf, type TimeEntry } from "@/app/lib/time-tracking";
+import { PAY_TYPES, PAY_TYPE_LABELS, PAY_TYPE_SHORT, hoursOf, type PayType, type TimeEntry } from "@/app/lib/time-tracking";
 
 type Budget = { used: number; budget: number | null; percent: number | null; remaining: number | null; state: "none" | "ok" | "close" | "over"; source: "proposal" | "quoted" | null };
 
@@ -19,7 +19,8 @@ export const timeRange = (entry: Pick<TimeEntry, "startedAt" | "endedAt">) => `$
 export const dayLabel = (time: number) => new Date(time).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
 
 /** Date, start, and end with a live hours preview. Used on jobs and on the timesheet. */
-export function TimeFields({ value, onChange }: { value: { date: string; start: string; end: string; note: string }; onChange: (value: { date: string; start: string; end: string; note: string }) => void }) {
+type TimeValue = { date: string; start: string; end: string; note: string; payType: PayType };
+export function TimeFields({ value, onChange }: { value: TimeValue; onChange: (value: TimeValue) => void }) {
   const { startedAt, endedAt } = toTimes(value.date, value.start, value.end);
   const hours = Number.isFinite(startedAt) && Number.isFinite(endedAt) ? hoursOf(Math.round((endedAt - startedAt) / 60_000)) : 0;
   return <div className="time-fields">
@@ -27,11 +28,12 @@ export function TimeFields({ value, onChange }: { value: { date: string; start: 
     <label><span>Start</span><input type="time" value={value.start} onChange={(event) => onChange({ ...value, start: event.target.value })} /></label>
     <label><span>End</span><input type="time" value={value.end} onChange={(event) => onChange({ ...value, end: event.target.value })} /></label>
     <div className="time-hours"><span>Hours</span><b>{hours ? hours.toFixed(2) : "—"}</b></div>
+    <div className="time-pay" role="radiogroup" aria-label="Pay type">{PAY_TYPES.map((type) => <button key={type} type="button" role="radio" aria-checked={value.payType === type} data-pay={type} onClick={() => onChange({ ...value, payType: type })}>{PAY_TYPE_LABELS[type]}</button>)}</div>
     <label className="time-note"><span>Note</span><input value={value.note} maxLength={300} placeholder="What was done (optional)" onChange={(event) => onChange({ ...value, note: event.target.value })} /></label>
   </div>;
 }
 
-export const blankTime = () => { const now = Date.now(); return { date: dateInput(now), start: "08:00", end: timeInput(now), note: "" }; };
+export const blankTime = (): TimeValue => { const now = Date.now(); return { date: dateInput(now), start: "08:00", end: timeInput(now), note: "", payType: "REGULAR" }; };
 
 async function send(url: string, method: string, body?: unknown) {
   const response = await fetch(url, { method, headers: body ? { "content-type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
@@ -70,8 +72,8 @@ export function JobTime({ projectId, ticketId, canLog, title = "Time" }: { proje
     setBusy(true); setError("");
     try {
       const times = toTimes(form.date, form.start, form.end);
-      if (editingId) await send(`/api/time/${editingId}`, "PATCH", { ...times, note: form.note });
-      else await send("/api/time", "POST", { jobType: projectId ? "INSTALL" : "SERVICE", projectId, ticketId, ...times, note: form.note });
+      if (editingId) await send(`/api/time/${editingId}`, "PATCH", { ...times, note: form.note, payType: form.payType });
+      else await send("/api/time", "POST", { jobType: projectId ? "INSTALL" : "SERVICE", projectId, ticketId, ...times, note: form.note, payType: form.payType });
       setForm(null); setEditingId(""); await load();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The time could not be saved."); }
     finally { setBusy(false); }
@@ -107,9 +109,9 @@ export function JobTime({ projectId, ticketId, canLog, title = "Time" }: { proje
       const changeable = entry.status === "PENDING" && (mine || office);
       return <div key={entry.id} className="time-row" data-status={entry.status}>
         <span className="time-row-main"><b>{entry.userName}</b><small>{dayLabel(entry.startedAt)} · {timeRange(entry)}{entry.note ? ` · ${entry.note}` : ""}</small></span>
-        <span className="time-row-side"><b>{hoursOf(entry.minutes).toFixed(2)} h</b><small>{entry.status === "APPROVED" ? "Approved" : "Pending"}</small></span>
+        <span className="time-row-side"><b>{hoursOf(entry.minutes).toFixed(2)} h{entry.payType !== "REGULAR" && <em className="pay-tag" data-pay={entry.payType}>{PAY_TYPE_SHORT[entry.payType]}</em>}</b><small>{entry.status === "APPROVED" ? "Approved" : "Pending"}</small></span>
         {changeable && <span className="time-row-actions">
-          <button type="button" className="print-duplicate" disabled={busy} onClick={() => { setEditingId(entry.id); setForm({ date: dateInput(entry.startedAt), start: timeInput(entry.startedAt), end: timeInput(entry.endedAt ?? entry.startedAt), note: entry.note }); }}>Edit</button>
+          <button type="button" className="print-duplicate" disabled={busy} onClick={() => { setEditingId(entry.id); setForm({ date: dateInput(entry.startedAt), start: timeInput(entry.startedAt), end: timeInput(entry.endedAt ?? entry.startedAt), note: entry.note, payType: entry.payType }); }}>Edit</button>
           <button type="button" className="print-duplicate" disabled={busy} onClick={() => void remove(entry)}>Delete</button>
         </span>}
       </div>;
