@@ -6,6 +6,9 @@ import { cleanSettings, parseStoredJson } from "@/app/lib/proposal";
 import { canSign, cleanTicketPatch, statusAfter, ticketTotals, withoutPrices } from "@/app/lib/service-tickets";
 import { findCustomerSite } from "@/app/lib/customers-server";
 import { findTicket, workspaceCrew } from "@/app/lib/ticket-server";
+import { entriesWhere } from "@/app/lib/time-server";
+import { hoursOf } from "@/app/lib/time-tracking";
+import { timeEntries } from "@/db/schema";
 
 type RouteContext = { params: Promise<{ workspaceId: string; ticketId: string }> };
 
@@ -22,6 +25,9 @@ export async function GET(_request: Request, context: RouteContext) {
     const ticket = await findTicket(auth.db, workspaceId, ticketId);
     if (!ticket) return Response.json({ error: "Service ticket not found." }, { status: 404 });
     const priced = canViewPricing(role);
+    // Hours techs logged on this call count as labor alongside any hours typed on the ticket itself.
+    const tracked = (await entriesWhere(auth.db, eq(timeEntries.ticketId, ticketId))).map((entry) => ({ id: entry.id, date: new Date(entry.startedAt).toISOString().slice(0, 10), tech: entry.userName, hours: hoursOf(entry.minutes) }));
+    const withTracked = { ...ticket, time: [...ticket.time, ...tracked] };
     const [customer] = await auth.db.select({ id: customers.id, name: customers.name, contactName: customers.contactName, phone: customers.phone, email: customers.email, address: customers.address }).from(customers).where(eq(customers.id, ticket.customerId)).limit(1);
     const sites = await auth.db.select({ id: customerSites.id, name: customerSites.name, address: customerSites.address, contactName: customerSites.contactName, phone: customerSites.phone, notes: customerSites.notes, archived: customerSites.archived }).from(customerSites).where(eq(customerSites.customerId, ticket.customerId));
     const [signature] = await auth.db.select({ signerName: ticketSignatures.signerName, signedAt: ticketSignatures.signedAt, capturedBy: ticketSignatures.capturedBy }).from(ticketSignatures).where(eq(ticketSignatures.ticketId, ticketId)).limit(1);
@@ -29,7 +35,7 @@ export async function GET(_request: Request, context: RouteContext) {
     const [settingsRow] = await auth.db.select({ settingsJson: proposalSettings.settingsJson }).from(proposalSettings).where(eq(proposalSettings.organizationId, workspaceId)).limit(1);
     return Response.json({
       role, canUpdate: canUpdateDeviceStatus(role), canManage: canEdit(role), priced,
-      ticket: priced ? ticket : withoutPrices(ticket), totals: priced ? ticketTotals(ticket) : null, canSign: canSign(ticket) && canUpdateDeviceStatus(role),
+      ticket: priced ? ticket : withoutPrices(ticket), totals: priced ? ticketTotals(withTracked) : null, trackedTime: tracked, canSign: canSign(ticket) && canUpdateDeviceStatus(role),
       customer, site: sites.find(site => site.id === ticket.siteId) || null, sites: sites.filter(site => !site.archived || site.id === ticket.siteId).map(site => ({ ...site, archived: Boolean(site.archived) })),
       signature: signature ? { ...signature, imageUrl: `/api/workspaces/${workspaceId}/tickets/${ticketId}/signature?v=${signature.signedAt}` } : null,
       crew: await workspaceCrew(auth.db, workspaceId),

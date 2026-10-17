@@ -273,6 +273,32 @@ export const serviceTickets = sqliteTable("service_tickets", {
   signedAt: integer("signed_at"),
 }, table => [index("idx_service_tickets_organization").on(table.organizationId), index("idx_service_tickets_customer").on(table.customerId)]);
 
+// Technician time on an install job (project) or a service call. A running timer has no ended_at yet.
+export const timeEntries = sqliteTable("time_entries", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  userEmail: text("user_email").notNull().references(() => users.email),
+  // INSTALL (projectId set) or SERVICE (ticketId set)
+  jobType: text("job_type").notNull(),
+  projectId: text("project_id").references(() => projects.id, { onDelete: "cascade" }),
+  ticketId: text("ticket_id").references(() => serviceTickets.id, { onDelete: "cascade" }),
+  customerId: text("customer_id").references(() => customers.id, { onDelete: "set null" }),
+  startedAt: integer("started_at").notNull(),
+  endedAt: integer("ended_at"),
+  minutes: integer("minutes").notNull().default(0),
+  note: text("note").notNull().default(""),
+  billable: integer("billable", { mode: "boolean" }).notNull().default(false),
+  // REGULAR, OVERTIME (time and a half), or DOUBLE (double time), for payroll.
+  payType: text("pay_type").notNull().default("REGULAR"),
+  // PENDING until the office approves the week; approved time is locked and ready for payroll and QuickBooks.
+  status: text("status").notNull().default("PENDING"),
+  approvedBy: text("approved_by"),
+  approvedAt: integer("approved_at"),
+  exportedAt: integer("exported_at"),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+}, table => [index("idx_time_entries_org_start").on(table.organizationId, table.startedAt), index("idx_time_entries_user").on(table.userEmail), index("idx_time_entries_ticket").on(table.ticketId), index("idx_time_entries_project").on(table.projectId)]);
+
 // Customer sign-off on a completed service ticket. The signature image lives in file storage.
 export const ticketSignatures = sqliteTable("ticket_signatures", {
   id: text("id").primaryKey(),

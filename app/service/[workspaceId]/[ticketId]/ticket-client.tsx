@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { siteLabel } from "@/app/lib/customer-sites";
+import { JobTime } from "@/app/components/job-time";
 import {
   TICKET_BILLING, TICKET_BILLING_LABELS, TICKET_PRIORITIES, TICKET_PRIORITY_LABELS, TICKET_STATUSES, TICKET_STATUS_LABELS, signBlocker,
   type ServiceTicket, type TicketPart, type TicketStatus, type TimeEntry,
@@ -12,6 +13,7 @@ type Site = { id: string; name: string; address: string; contactName: string; ph
 type Crew = { email: string; displayName: string; role: string };
 type Letterhead = { companyName: string; address: string; phone: string; email: string; website: string; license: string; accentColor: string; logoUrl: string | null };
 type Payload = {
+  trackedTime: { id: string; date: string; tech: string; hours: number }[];
   canUpdate: boolean; canManage: boolean; priced: boolean; canSign: boolean; ticket: ServiceTicket;
   totals: { parts: number; hours: number; labor: number; trip: number; total: number; billed: number; unpriced: number } | null;
   customer: { id: string; name: string; contactName: string; phone: string; email: string; address: string } | null;
@@ -187,15 +189,15 @@ export function TicketClient({ workspaceId, ticketId, userName }: { workspaceId:
               {editable && <button type="button" className="print-duplicate" onClick={() => update("parts", draft.parts.filter((_, position) => position !== index))}>Remove</button>}
             </div>)}</div> : <p className="ticket-empty">No parts used.</p>}
             {editable && <button type="button" className="print-duplicate" onClick={() => update("parts", [...draft.parts, { id: localId(), name: "", qty: 1, unitPrice: null }])}>＋ Add part</button>}
-            <h3 className="ticket-sub">Time</h3>
+            {!!draft.time.length && <h3 className="ticket-sub">Typed hours</h3>}
             {draft.time.length ? <div className="ticket-lines">{draft.time.map((entry, index) => <div key={entry.id} className="ticket-line time">
               <input aria-label="Date" type="date" value={entry.date} disabled={!editable} onChange={(event) => update("time", draft.time.map((item, position) => position === index ? { ...item, date: event.target.value } : item))} />
               <input aria-label="Technician" value={entry.tech} disabled={!editable} maxLength={120} onChange={(event) => update("time", draft.time.map((item, position) => position === index ? { ...item, tech: event.target.value } : item))} />
               <input aria-label="Hours" type="number" min={0.25} max={24} step={0.25} inputMode="decimal" value={entry.hours} disabled={!editable} onChange={(event) => update("time", draft.time.map((item, position) => position === index ? { ...item, hours: Number(event.target.value) || 0 } : item))} />
               {editable && <button type="button" className="print-duplicate" onClick={() => update("time", draft.time.filter((_, position) => position !== index))}>Remove</button>}
-            </div>)}</div> : <p className="ticket-empty">No time logged.</p>}
-            {editable && <button type="button" className="print-duplicate" onClick={() => update("time", [...draft.time, { id: localId(), date: todayIso(), tech: userName, hours: 1 }])}>＋ Log time</button>}
+            </div>)}</div> : null}
           </Card>
+          <JobTime ticketId={ticketId} canLog={canUpdate && !locked} title="Hours on this call" />
         </div>
 
         {priced && totals && <Card title="Charges" aside={<small>{ticket.billing === "BILLABLE" ? "Billed to the customer" : `${TICKET_BILLING_LABELS[ticket.billing]}: no charge`}</small>}>
@@ -226,7 +228,7 @@ export function TicketClient({ workspaceId, ticketId, userName }: { workspaceId:
       <section><h3>Work performed</h3><p className="preline">{ticket.resolution || "—"}</p></section>
       {ticket.status === "RETURN_TRIP" && ticket.returnReason && <section><h3>Return trip needed</h3><p className="preline">{ticket.returnReason}{ticket.returnDate ? ` (planned ${longDate(ticket.returnDate)})` : ""}</p></section>}
       {!!ticket.parts.length && <section><h3>Parts</h3><table><thead><tr><th className="n">Qty</th><th>Part</th>{priced && ticket.billing === "BILLABLE" && <><th className="n">Each</th><th className="n">Amount</th></>}</tr></thead><tbody>{ticket.parts.map((part) => <tr key={part.id}><td className="n">{part.qty}</td><td>{part.name}</td>{priced && ticket.billing === "BILLABLE" && <><td className="n">{money(part.unitPrice)}</td><td className="n">{part.unitPrice == null ? "—" : money(part.unitPrice * part.qty)}</td></>}</tr>)}</tbody></table></section>}
-      {!!ticket.time.length && <section><h3>Labor</h3><table><thead><tr><th>Date</th><th>Technician</th><th className="n">Hours</th></tr></thead><tbody>{ticket.time.map((entry) => <tr key={entry.id}><td>{longDate(entry.date)}</td><td>{entry.tech}</td><td className="n">{entry.hours}</td></tr>)}</tbody></table></section>}
+      {!!(ticket.time.length + data.trackedTime.length) && <section><h3>Labor</h3><table><thead><tr><th>Date</th><th>Technician</th><th className="n">Hours</th></tr></thead><tbody>{[...ticket.time, ...data.trackedTime].sort((a, b) => a.date.localeCompare(b.date)).map((entry) => <tr key={entry.id}><td>{longDate(entry.date)}</td><td>{entry.tech}</td><td className="n">{entry.hours}</td></tr>)}</tbody></table></section>}
       {priced && totals && (ticket.billing === "BILLABLE"
         ? <div className="report-totals"><div><span>Parts</span><span>{money(totals.parts)}</span></div><div><span>Labor</span><span>{money(totals.labor)}</span></div>{totals.trip > 0 && <div><span>Trip charge</span><span>{money(totals.trip)}</span></div>}<div className="big"><span>Total</span><span>{money(totals.total)}</span></div></div>
         : <p className="report-note"><strong>{TICKET_BILLING_LABELS[ticket.billing]}:</strong> no charge for this visit.</p>)}

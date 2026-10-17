@@ -411,6 +411,29 @@
 :where(:root[data-theme="dark"]) .customer-tickets{background:#121921}
 :where(:root[data-theme="dark"]) .customer-mode button{border:1px solid #394f60;background:#121921;color:#a9bccb}
 :where(:root[data-theme="dark"]) .customer-mode button[aria-pressed="true"]{background:#132333;color:#0d93f4}
+:where(:root[data-theme="dark"]) .time-budget{border:1px solid #376e48;background:#12311d}
+:where(:root[data-theme="dark"]) .time-budget[data-state="close"]{border-color:#765e33;background:#312612}
+:where(:root[data-theme="dark"]) .time-budget[data-state="over"]{border-color:#6a362e;background:#2e1511}
+:where(:root[data-theme="dark"]) .time-budget-bar{background:#1f2f3b}
+:where(:root[data-theme="dark"]) .time-budget p{color:#bccede}
+:where(:root[data-theme="dark"]) .time-budget[data-state="over"] p b{color:#db5343}
+:where(:root[data-theme="dark"]) .time-budget small{color:#8d9aa7}
+:where(:root[data-theme="dark"]) .time-nobudget{color:#8d9aa7}
+:where(:root[data-theme="dark"]) .time-fields span,:where(:root[data-theme="dark"]) .time-job span,:where(:root[data-theme="dark"]) .time-hours span{color:#a9bccb}
+:where(:root[data-theme="dark"]) .time-fields input,:where(:root[data-theme="dark"]) .time-job select{border:1px solid #394f60;background:#121921}
+:where(:root[data-theme="dark"]) .time-hours b{background:#152733}
+:where(:root[data-theme="dark"]) .time-row-main small,:where(:root[data-theme="dark"]) .time-row-side small{color:#8d9aa7}
+:where(:root[data-theme="dark"]) .time-row[data-status="APPROVED"] .time-row-side small{color:#a3e4b7}
+:where(:root[data-theme="dark"]) .time-totals small{color:#8d9aa7}
+:where(:root[data-theme="dark"]) .time-approve-bar{background:#121921}
+:where(:root[data-theme="dark"]) .time-approve-bar span{color:#92a1b1}
+:where(:root[data-theme="dark"]) .time-day h3{color:#0d93f4}
+:where(:root[data-theme="dark"]) .time-pay button{border:1px solid #394f60;background:#121921;color:#a9bccb}
+:where(:root[data-theme="dark"]) .time-pay button[aria-checked="true"]{background:#132333;color:#0d93f4}
+:where(:root[data-theme="dark"]) .time-pay button[data-pay="OVERTIME"][aria-checked="true"]{background:#3b2c16;color:#e4c6a2}
+:where(:root[data-theme="dark"]) .time-pay button[data-pay="DOUBLE"][aria-checked="true"]{background:#361815;color:#db5343}
+:where(:root[data-theme="dark"]) .pay-tag{background:#3b2c16;color:#e4c6a2}
+:where(:root[data-theme="dark"]) .pay-tag[data-pay="DOUBLE"]{background:#361815;color:#db5343}
 @media (max-width:760px){
 :where(:root[data-theme="dark"]) .modal-actions{background:#121921}
 :where(:root[data-theme="dark"]) .mobile-library-navigation label{color:#92a3b2}

@@ -4,6 +4,7 @@ import { apiError, requireApiUser } from "@/app/lib/api";
 import { canEdit, canViewPricing, isProjectRole, type ProjectRole } from "@/app/lib/access";
 import { proposalSummaries } from "@/app/lib/proposal-server";
 import { installSummaries } from "@/app/lib/install-server";
+import { installBudgets, minutesByProject } from "@/app/lib/time-server";
 import { cleanCustomer, customerProblem, findCustomerByName, type CustomerInput } from "@/app/lib/customers";
 import { findWorkspaceCustomer, resolveJobSite, workspaceCustomerNames } from "@/app/lib/customers-server";
 
@@ -53,7 +54,10 @@ export async function GET() {
     // Proposal status and frozen totals, only for roles that can see pricing.
     const proposals = await proposalSummaries(context.db, rows.filter((row) => isProjectRole(row.role) && canViewPricing(row.role)).map((row) => row.id));
     const installs = await installSummaries(context.db, rows.map((row) => row.id));
-    return Response.json({ projects: rows.map((row) => ({ ...row, customerName: row.customerName ?? "", printCount: Number(row.printCount), memberCount: Number(row.memberCount), proposal: proposals.get(row.id) ?? null, install: installs.get(row.id) ?? null })) });
+    // Hours logged vs. budgeted labor, so the Installs list can flag jobs going over.
+    const installIds = [...installs.keys()];
+    const [usedMinutes, budgets] = await Promise.all([minutesByProject(context.db, installIds), installBudgets(context.db, installIds)]);
+    return Response.json({ projects: rows.map((row) => ({ ...row, customerName: row.customerName ?? "", printCount: Number(row.printCount), memberCount: Number(row.memberCount), proposal: proposals.get(row.id) ?? null, install: installs.has(row.id) ? { ...installs.get(row.id)!, hoursUsed: Math.round((usedMinutes.get(row.id) ?? 0) / 60 * 100) / 100, budgetHours: budgets.get(row.id) ?? null } : null })) });
   } catch (error) { return apiError(error); }
 }
 

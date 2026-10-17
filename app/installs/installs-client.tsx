@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { INSTALL_STATUSES, INSTALL_STATUS_LABELS, type InstallStatus, type InstallSummary } from "@/app/lib/install-jobs";
 
-type Row = { id: string; name: string; customerName: string; siteName: string; address: string; updatedAt: number; install?: InstallSummary | null };
+type Row = { id: string; name: string; customerName: string; siteName: string; address: string; updatedAt: number; install?: (InstallSummary & { hoursUsed?: number; budgetHours?: number | null }) | null };
 type Filter = "OPEN" | InstallStatus;
 
 const dateLabel = (value: string) => new Date(`${value}T12:00:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
@@ -64,7 +64,7 @@ export function InstallsClient({ userEmail }: { userEmail: string }) {
             </span>
             <span className="home-list-side">
               <b className={late ? "install-late" : ""}>{install.scheduledDate ? (install.scheduledDate === now ? "Today" : dateLabel(install.scheduledDate)) : "No date"}</b>
-              <small>{install.techEmails.length ? `${install.techEmails.length} on crew` : "No crew yet"}</small>
+              <small className={install.budgetHours && (install.hoursUsed ?? 0) > install.budgetHours ? "install-late" : ""}>{install.budgetHours ? `${install.hoursUsed ?? 0} / ${install.budgetHours} hrs` : install.hoursUsed ? `${install.hoursUsed} hrs` : install.techEmails.length ? `${install.techEmails.length} on crew` : "No crew yet"}</small>
             </span>
           </Link>; })}</div>}
     </section>
