@@ -6,6 +6,7 @@ import { deviceTypes, systems } from "@/app/lib/device-catalog";
 import { DEVICE_INSTALL_STATUSES, deviceInstallStatusDetails, type DeviceInstallStatus } from "@/app/lib/device-status";
 import { INSTALL_STATUSES, INSTALL_STATUS_LABELS, buildDeviceSchedule, scheduleCsv, scheduleProgress, type InstallJob, type InstallStatus } from "@/app/lib/install-jobs";
 import type { ReportRow } from "@/app/lib/parts-report";
+import { JobTime } from "@/app/components/job-time";
 
 type Print = { id: string; name: string; mimeType: string; layoutJson?: string | null };
 type Member = { email: string; displayName: string; role: string };
@@ -133,6 +134,8 @@ export function InstallPanel({ projectId, projectName, installJob, canManage, ca
       {!canUpdate && job.notes && <p className="install-notes">{job.notes}</p>}
       {error && <div className="error-banner" role="alert">{error}</div>}
     </section>
+
+    <JobTime projectId={projectId} canLog={canUpdate} title="Hours on this job" />
 
     <nav className="install-switch" role="tablist" aria-label="Install lists">
       <button type="button" role="tab" aria-selected={section === "devices"} onClick={() => setSection("devices")}>Device schedule <span>{progress.total}</span></button>

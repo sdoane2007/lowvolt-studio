@@ -1001,3 +1001,60 @@ a.avatar { text-decoration: none; }
 /* Light / dark switch in the header */
 .theme-toggle { display: inline-grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border: 1px solid #23476a; border-radius: 50%; background: transparent; color: #b9cde0; cursor: pointer; }
 .theme-toggle:hover { color: #fff; border-color: #3d6b94; }
+
+/* Time tracking */
+@media (max-width: 760px) {
+  .app-tabbar { grid-template-columns: repeat(6, 1fr); padding-inline: 2px; }
+  .app-tabbar a { font-size: 9px; padding-inline: 0; }
+}
+.job-time { margin-top: 0; }
+.time-budget { margin: 0 20px 14px; padding: 12px 14px; border: 1px solid #b9dcc4; border-radius: 9px; background: #f1faf4; }
+.time-budget[data-state="close"] { border-color: #f3d39b; background: #fff8ec; }
+.time-budget[data-state="over"] { border-color: #f0c2bb; background: #fff3f1; }
+.time-budget-bar { height: 10px; overflow: hidden; border-radius: 999px; background: #e1e9ef; }
+.time-budget-bar i { display: block; height: 100%; border-radius: 999px; background: #1b9b63; }
+.time-budget[data-state="close"] .time-budget-bar i { background: #e88916; }
+.time-budget[data-state="over"] .time-budget-bar i { background: #c0392b; }
+.time-budget p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 8px 0 0; color: #24384a; font-size: 13px; }
+.time-budget[data-state="over"] p b { color: #a32d1f; }
+.time-budget small { flex-basis: 100%; color: #6e7e8e; font-size: 11px; }
+.time-nobudget { margin: 0 20px 12px; color: #6e7e8e; font-size: 12px; }
+.time-form { display: grid; gap: 10px; padding: 0 20px 16px; }
+.time-fields { display: grid; grid-template-columns: 1.3fr 1fr 1fr 80px; gap: 8px; align-items: end; }
+.time-fields label, .time-job { display: grid; gap: 4px; }
+.time-fields span, .time-job span, .time-hours span { color: #3d5466; font-size: 11px; font-weight: 800; }
+.time-fields input, .time-job select { width: 100%; box-sizing: border-box; min-height: 42px; padding: 0 10px; border: 1px solid #c9d5df; border-radius: 8px; background: #fff; font: inherit; font-size: 15px; }
+.time-hours { display: grid; gap: 4px; }
+.time-hours b { min-height: 42px; display: grid; place-items: center; border-radius: 8px; background: #eef4f8; color: var(--ink); font-size: 16px; }
+.time-note { grid-column: 1 / -1; }
+.time-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.time-list { display: grid; }
+.time-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 11px 20px; border-top: 1px solid var(--line); }
+.time-row > input[type="checkbox"] { width: 20px; height: 20px; }
+.time-row:has(> input[type="checkbox"]) { grid-template-columns: auto minmax(0, 1fr) auto; }
+.time-row-main { min-width: 0; }
+.time-row-main b, .time-row-side b { display: block; color: var(--ink); font-size: 14px; }
+.time-row-main small, .time-row-side small { display: block; margin-top: 2px; color: #6e7e8e; font-size: 11px; overflow-wrap: anywhere; }
+.time-row-side { text-align: right; }
+.time-row[data-status="APPROVED"] .time-row-side small { color: #1d6b35; font-weight: 800; }
+.time-row-actions { grid-column: 1 / -1; display: flex; gap: 14px; }
+.week-nav { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 18px; }
+.week-nav b { min-width: 200px; text-align: center; color: var(--ink); }
+.time-add { margin-top: 16px; }
+.time-totals { margin-top: 16px; }
+.time-totals small { color: #6e7e8e; font-size: 11px; }
+.time-approve-bar { position: sticky; top: 8px; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 14px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.time-approve-bar span { margin-right: auto; color: #607387; font-size: 12px; font-weight: 800; }
+.time-day h3 { display: flex; justify-content: space-between; margin: 0; padding: 12px 20px 6px; color: #075f9f; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.time-day:first-child h3 { padding-top: 14px; }
+@media (max-width: 760px) {
+  .time-fields { grid-template-columns: 1fr 1fr; }
+  .time-fields label:first-child { grid-column: 1 / -1; }
+  .time-hours { grid-column: 1 / -1; }
+  .time-form, .time-budget { margin-inline: 0; }
+  .time-form { padding: 0 14px 14px; }
+  .time-budget { margin: 0 14px 12px; }
+  .time-row { padding: 11px 14px; }
+  .time-day h3 { padding-inline: 14px; }
+  .time-form-actions .action-button { flex: 1; }
+}
