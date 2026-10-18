@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { siteLabel } from "@/app/lib/customer-sites";
 import { JobTime } from "@/app/components/job-time";
+import { SignaturePad } from "@/app/components/signature-pad";
 import {
   TICKET_BILLING, TICKET_BILLING_LABELS, TICKET_PRIORITIES, TICKET_PRIORITY_LABELS, TICKET_STATUSES, TICKET_STATUS_LABELS, signBlocker,
   type ServiceTicket, type TicketPart, type TicketStatus, type TimeEntry,
@@ -66,6 +67,7 @@ export function TicketClient({ workspaceId, ticketId, userName }: { workspaceId:
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(false);
   const url = `/api/workspaces/${workspaceId}/tickets/${ticketId}`;
 
   const load = useCallback(async () => {
@@ -142,8 +144,10 @@ export function TicketClient({ workspaceId, ticketId, userName }: { workspaceId:
         {ticket.status !== "RETURN_TRIP" && ticket.status !== "COMPLETED" && <button type="button" className="action-button secondary" disabled={saving} onClick={() => void setStatus("RETURN_TRIP")}>Return trip needed</button>}
         {ticket.status === "COMPLETED" && <button type="button" className="action-button secondary" disabled={saving} onClick={() => void setStatus("IN_PROGRESS")}>Reopen</button>}
         <button type="button" className="action-button secondary" onClick={() => window.print()}>Print / PDF</button>
+        <button type="button" className="action-button secondary" onClick={() => setEmailOpen((open) => !open)}>Email report</button>
       </div>}
-      {!editable && <div className="job-actions"><button type="button" className="action-button secondary" onClick={() => window.print()}>Print / PDF</button></div>}
+      {!editable && <div className="job-actions"><button type="button" className="action-button secondary" onClick={() => window.print()}>Print / PDF</button>{canUpdate && <button type="button" className="action-button secondary" onClick={() => setEmailOpen((open) => !open)}>Email report</button>}</div>}
+      {canUpdate && <EmailReport url={`${url}/email`} open={emailOpen} onClose={() => setEmailOpen(false)} defaultTo={data.customer?.email || ""} dirty={dirty} onSent={(text) => setMessage(text)} />}
 
       {locked && <div className="notice-banner">Signed by {data.signature?.signerName || "the customer"} on {stamp(ticket.signedAt!)}. This ticket is a record and can no longer be changed.</div>}
       {error && <div className="error-banner" role="alert">{error}</div>}
@@ -249,54 +253,45 @@ export function TicketClient({ workspaceId, ticketId, userName }: { workspaceId:
   </div>;
 }
 
-/** Finger or mouse signature on a white canvas, saved as a PNG. */
-function SignaturePad({ defaultName, onSign }: { defaultName: string; onSign: (name: string, image: string) => Promise<void> }) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const drawing = useRef(false);
-  const last = useRef<{ x: number; y: number } | null>(null);
-  const [inked, setInked] = useState(false);
-  const [name, setName] = useState(defaultName);
+type EmailHistory = { id: string; recipients: string[]; createdAt: number }[];
+
+/** Sends the service report to the customer by email, and lists what was already sent. */
+function EmailReport({ url, open, onClose, defaultTo, dirty, onSent }: { url: string; open: boolean; onClose: () => void; defaultTo: string; dirty: boolean; onSent: (message: string) => void }) {
+  const [info, setInfo] = useState<{ configured: boolean; history: EmailHistory } | null>(null);
+  const [to, setTo] = useState(defaultTo);
+  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  const reset = useCallback(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ratio = Math.min(2, window.devicePixelRatio || 1);
-    const width = canvas.clientWidth || 600;
-    canvas.width = Math.round(width * ratio); canvas.height = Math.round(180 * ratio);
-    const context = canvas.getContext("2d");
-    if (!context) return;
-    context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    context.fillStyle = "#fff"; context.fillRect(0, 0, width, 180);
-    context.strokeStyle = "#0b1f33"; context.lineWidth = 2.4; context.lineCap = "round"; context.lineJoin = "round";
-    setInked(false);
-  }, []);
-  useEffect(() => { const task = window.setTimeout(reset, 0); return () => window.clearTimeout(task); }, [reset]);
-
-  const point = (event: ReactPointerEvent<HTMLCanvasElement>) => { const box = event.currentTarget.getBoundingClientRect(); return { x: event.clientX - box.left, y: event.clientY - box.top }; };
-  return <div className="signature-pad no-print-controls">
-    <p className="report-note">Hand the device to the customer to sign with a finger.</p>
-    <canvas ref={canvasRef} className="signature-canvas" aria-label="Signature area"
-      onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); drawing.current = true; last.current = point(event); }}
-      onPointerMove={(event) => {
-        if (!drawing.current || !last.current) return;
-        const context = event.currentTarget.getContext("2d"); const next = point(event);
-        if (!context) return;
-        context.beginPath(); context.moveTo(last.current.x, last.current.y); context.lineTo(next.x, next.y); context.stroke();
-        last.current = next; if (!inked) setInked(true);
-      }}
-      onPointerUp={() => { drawing.current = false; last.current = null; }} onPointerCancel={() => { drawing.current = false; last.current = null; }} />
-    <div className="signature-row">
-      <input value={name} maxLength={120} placeholder="Printed name" aria-label="Printed name" onChange={(event) => setName(event.target.value)} />
-      <button type="button" className="action-button secondary" disabled={busy} onClick={reset}>Clear</button>
-      <button type="button" className="action-button" disabled={busy || !inked || !name.trim()} onClick={async () => {
-        const canvas = canvasRef.current; if (!canvas) return;
-        setBusy(true); setError("");
-        try { await onSign(name.trim(), canvas.toDataURL("image/png")); }
-        catch (cause) { setError(cause instanceof Error ? cause.message : "The signature could not be saved."); setBusy(false); }
-      }}>{busy ? "Saving…" : "Sign"}</button>
-    </div>
-    {error && <div className="error-banner" role="alert">{error}</div>}
-  </div>;
+  useEffect(() => {
+    let live = true;
+    fetch(url, { cache: "no-store" }).then((response) => response.ok ? response.json() : null).then((payload) => { if (live && payload) setInfo(payload); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [url]);
+  if (!open && !info?.history.length) return null;
+  async function send() {
+    setBusy(true); setError("");
+    try {
+      const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ to, message: note, requestId: crypto.randomUUID() }) });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "The email could not be sent.");
+      setInfo((current) => ({ configured: current?.configured ?? true, history: payload.history || [] })); setNote(""); onClose(); onSent(`Service report emailed to ${to}.`);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "The email could not be sent."); }
+    finally { setBusy(false); }
+  }
+  return <section className="panel ticket-card">
+    {open && <>
+      <div className="ticket-card-head"><h2>Email the service report</h2></div>
+      {info && !info.configured ? <p className="ticket-empty">Email is not set up on this site yet.</p> : <div className="ticket-fields">
+        <label className="form-field full"><span>Send to</span><input type="email" multiple value={to} maxLength={500} placeholder="customer@example.com" onChange={(event) => setTo(event.target.value)} /></label>
+        <label className="form-field full"><span>Message (optional)</span><textarea rows={2} maxLength={2000} value={note} placeholder="Leave blank for a short standard note." onChange={(event) => setNote(event.target.value)} /></label>
+        {dirty && <p className="ticket-warn full">Save your changes first so the email matches what is on screen.</p>}
+        <div className="form-field full" style={{ display: "flex", gap: 8, flexDirection: "row" }}>
+          <button type="button" className="action-button" disabled={busy || dirty || !to.trim()} onClick={() => void send()}>{busy ? "Sending…" : "Send report"}</button>
+          <button type="button" className="action-button secondary" disabled={busy} onClick={onClose}>Cancel</button>
+        </div>
+      </div>}
+      {error && <div className="error-banner" role="alert">{error}</div>}
+    </>}
+    {!!info?.history.length && <p className="ticket-empty">Emailed: {info.history.slice(0, 4).map((item) => `${item.recipients.join(", ")} (${stamp(item.createdAt)})`).join(" · ")}</p>}
+  </section>;
 }

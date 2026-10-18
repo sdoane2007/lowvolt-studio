@@ -124,6 +124,34 @@ designer access. Set one secret on the site:
 Without a key the button still opens, and the request explains that AI Assist
 is not set up yet.
 
+## Email and online approval
+
+The app sends email through [Resend](https://resend.com) from the verified
+domain `lowvoltstudio.com`. Each shop's company name is the sender name, so
+customers see `ClearLP <proposals@lowvoltstudio.com>`, and replies go to the
+company email in the proposal settings.
+
+- **Proposals:** *Email to customer* on the proposal page marks a draft as sent
+  (freezing its prices) and emails a private link. The customer reads the
+  proposal, checks the terms box, and signs with a finger or mouse. Approval
+  moves the proposal to Approved, creates the install job, and emails the office
+  and the customer. Links work for 60 days and only for the revision they were
+  sent for. Only a hash of each link is stored.
+- **Service tickets:** *Email report* sends the service report, including who
+  signed. Charges appear only when an office user sends it.
+- Every send is listed on the proposal or ticket.
+
+Site secrets:
+
+- `RESEND_API_KEY`: a **sending-only** Resend key restricted to
+  `lowvoltstudio.com`. Without it, the email buttons say email is not set up.
+- optional `EMAIL_FROM_ADDRESS` (default `proposals@lowvoltstudio.com`)
+- optional `APP_URL`: the address used in emailed links (default: the address
+  the office is using)
+- optional `TIME_ZONE` for times in approval emails (default `America/Chicago`)
+
+Sends use idempotency keys, so a retry never emails a customer twice.
+
 ## Learn More
 
 - [vinext Documentation](https://github.com/cloudflare/vinext)
