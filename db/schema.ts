@@ -299,6 +299,49 @@ export const timeEntries = sqliteTable("time_entries", {
   updatedAt: integer("updated_at").notNull(),
 }, table => [index("idx_time_entries_org_start").on(table.organizationId, table.startedAt), index("idx_time_entries_user").on(table.userEmail), index("idx_time_entries_ticket").on(table.ticketId), index("idx_time_entries_project").on(table.projectId)]);
 
+// Private links sent to customers (only a hash of the token is stored). Proposal links show one revision and allow online approval.
+export const shareLinks = sqliteTable("share_links", {
+  tokenHash: text("token_hash").primaryKey(),
+  organizationId: text("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  projectId: text("project_id").references(() => projects.id, { onDelete: "cascade" }),
+  revision: integer("revision"),
+  recipient: text("recipient").notNull().default(""),
+  createdBy: text("created_by").notNull().references(() => users.email),
+  createdAt: integer("created_at").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+  viewedAt: integer("viewed_at"),
+  revokedAt: integer("revoked_at"),
+}, table => [index("idx_share_links_project").on(table.projectId)]);
+
+// A customer's online approval of a proposal revision, with their signature image in file storage.
+export const proposalApprovals = sqliteTable("proposal_approvals", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  revision: integer("revision").notNull(),
+  signerName: text("signer_name").notNull(),
+  signerTitle: text("signer_title").notNull().default(""),
+  storageKey: text("storage_key").notNull(),
+  signedAt: integer("signed_at").notNull(),
+  ipAddress: text("ip_address").notNull().default(""),
+  userAgent: text("user_agent").notNull().default(""),
+  tokenHash: text("token_hash").notNull(),
+}, table => [index("idx_proposal_approvals_project").on(table.projectId)]);
+
+// Every email the app sends, for the history shown on proposals and tickets.
+export const emailSends = sqliteTable("email_sends", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  projectId: text("project_id").references(() => projects.id, { onDelete: "cascade" }),
+  ticketId: text("ticket_id").references(() => serviceTickets.id, { onDelete: "cascade" }),
+  recipients: text("recipients").notNull(),
+  subject: text("subject").notNull(),
+  resendId: text("resend_id"),
+  sentBy: text("sent_by"),
+  createdAt: integer("created_at").notNull(),
+}, table => [index("idx_email_sends_project").on(table.projectId), index("idx_email_sends_ticket").on(table.ticketId)]);
+
 // Customer sign-off on a completed service ticket. The signature image lives in file storage.
 export const ticketSignatures = sqliteTable("ticket_signatures", {
   id: text("id").primaryKey(),

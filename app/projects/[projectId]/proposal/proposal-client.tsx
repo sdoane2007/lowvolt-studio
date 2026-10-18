@@ -13,7 +13,7 @@ import {
   PROPOSAL_STATUS_LABELS, allowedActions, displayNumber, isLocked,
   type ProposalAction, type ProposalRevisionSummary, type ProposalStatus,
 } from "@/app/lib/proposal-lifecycle";
-import { ProposalDocument } from "./proposal-document";
+import { ProposalDocument, type ProposalAcceptance } from "./proposal-document";
 import styles from "./proposal.module.css";
 
 type ProjectPayload = {
@@ -31,6 +31,13 @@ type ProposalPayload = {
 };
 type Lifecycle = { status: ProposalStatus; revision: number; sentAt: number | null; decidedAt: number | null; pricing: ProposalPricing | null };
 type ArchivedRevision = { revision: number; status: ProposalStatus; sentAt: number | null; decidedAt: number | null; proposal: Record<string, unknown> | null; pricing: ProposalPricing | null };
+type EmailInfo = {
+  configured: boolean; lastViewedAt: number | null;
+  history: { id: string; kind: string; recipients: string[]; subject: string; sentBy: string | null; createdAt: number }[];
+  approval: (ProposalAcceptance & { revision: number }) | null;
+};
+const EMAIL_KINDS: Record<string, string> = { PROPOSAL: "Proposal emailed", PROPOSAL_APPROVED_OFFICE: "Approval notice to office", PROPOSAL_APPROVED_CUSTOMER: "Approval copy to customer" };
+const stampTime = (value: number) => new Date(value).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 type PriceBookPayload = { items: PriceBookItem[]; settings: PriceBookSettings };
 
 async function getJson<T>(url: string, fallbackError: string): Promise<T> {
@@ -99,6 +106,12 @@ export function ProposalClient({ projectId }: { projectId: string }) {
   const [revisions, setRevisions] = useState<ProposalRevisionSummary[]>([]);
   const [archived, setArchived] = useState<ArchivedRevision | null>(null);
   const [acting, setActing] = useState(false);
+  const [emailInfo, setEmailInfo] = useState<EmailInfo | null>(null);
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [emailTo, setEmailTo] = useState("");
+  const [emailNote, setEmailNote] = useState("");
+  const [emailing, setEmailing] = useState(false);
+  const [sentLink, setSentLink] = useState("");
 
   const rows = useMemo(() => buildDeviceReport(project?.prints || [], "parts", deviceTypes, systems), [project?.prints]);
   const estimate = useMemo(() => priceBook ? buildEstimate(rows, priceBook.items, priceBook.settings) : null, [rows, priceBook]);
@@ -111,7 +124,11 @@ export function ProposalClient({ projectId }: { projectId: string }) {
         getJson<ProjectPayload>(`/api/projects/${projectId}`, "The project could not be loaded."),
         getJson<ProposalPayload>(`/api/projects/${projectId}/proposal`, "The proposal could not be loaded."),
       ]);
-      const priceBookData = await getJson<PriceBookPayload>(`/api/workspaces/${proposalData.organizationId}/price-book`, "The price book could not be loaded.");
+      const [priceBookData, emailData] = await Promise.all([
+        getJson<PriceBookPayload>(`/api/workspaces/${proposalData.organizationId}/price-book`, "The price book could not be loaded."),
+        getJson<EmailInfo>(`/api/projects/${projectId}/proposal/email`, "").catch(() => null),
+      ]);
+      setEmailInfo(emailData);
       const projectRows = buildDeviceReport(projectData.prints, "parts", deviceTypes, systems);
       const projectEstimate = buildEstimate(projectRows, priceBookData.items, priceBookData.settings);
       const base = defaultProposal(projectData.project, proposalData.settings, projectEstimate);
@@ -181,6 +198,32 @@ export function ProposalClient({ projectId }: { projectId: string }) {
         : action === "approve" && typeof result.installNumber === "string" ? `Proposal approved. Install job ${result.installNumber} is ready on the project's Install tab.` : ACTION_DONE[action]);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The proposal status could not be changed."); }
     finally { setActing(false); }
+  }
+
+  function openEmail() {
+    if (!proposal) return;
+    setEmailTo(current => current || proposal.clientEmail); setEmailOpen(true); setSentLink(""); setError(""); setMessage("");
+  }
+
+  /** Emails the customer a private link to read and approve. A draft is marked as sent (prices frozen) first. */
+  async function emailProposal() {
+    if (!proposal || !lifecycle || !pricing || emailing) return;
+    if (lifecycle.status === "DRAFT") {
+      if (!window.confirm("Emailing marks this proposal as sent: its prices are frozen and it is locked. Later changes need a revision. Continue?")) return;
+      if (pricing.unpriced > 0 && !window.confirm(`${pricing.unpriced} ${pricing.unpriced === 1 ? "line has" : "lines have"} no price and will show “—” to the customer. Send anyway?`)) return;
+    }
+    setEmailing(true); setError(""); setMessage("");
+    try {
+      if (lifecycle.status === "DRAFT") {
+        if ((dirty || !proposal.updatedAt) && !await save()) return;
+        await sendJson(`/api/projects/${projectId}/proposal/status`, "POST", { action: "send", pricing }, "The proposal could not be marked as sent.");
+      }
+      const result = await sendJson(`/api/projects/${projectId}/proposal/email`, "POST", { to: emailTo, message: emailNote, requestId: crypto.randomUUID() }, "The email could not be sent.");
+      await load();
+      setEmailOpen(false); setEmailNote(""); setSentLink(typeof result.url === "string" ? result.url : "");
+      setMessage(`Proposal emailed to ${emailTo}. The customer can approve it online.`);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "The email could not be sent."); await load(); }
+    finally { setEmailing(false); }
   }
 
   async function viewRevision(revision: number) {
@@ -262,6 +305,31 @@ export function ProposalClient({ projectId }: { projectId: string }) {
           <div className={styles.statusActions}>
             {allowedActions(lifecycle.status).map(action => <button key={action} type="button" className={`action-button${ACTION_BUTTONS[action].secondary ? " secondary" : ""}`} disabled={acting || saving} onClick={() => void runAction(action)}>{action === "undo" && lifecycle.status === "EXPIRED" ? "Reopen — still waiting on customer" : ACTION_BUTTONS[action].label}</button>)}
           </div>
+          {(lifecycle.status === "DRAFT" || lifecycle.status === "SENT") && emailInfo && <div className={styles.emailBox}>
+            {!emailOpen ? <button type="button" className="action-button" disabled={acting || saving || emailing || !emailInfo.configured} onClick={openEmail}>{lifecycle.status === "DRAFT" ? "Email to customer" : "Email again"}</button>
+              : <div className={styles.fields}>
+                <Field label="Send to" full hint="Separate several addresses with commas."><input type="email" multiple value={emailTo} maxLength={500} placeholder="customer@example.com" onChange={event => setEmailTo(event.target.value)} /></Field>
+                <Field label="Message (optional)" full hint="Leave blank for a short standard note. Replies go to your company email."><textarea rows={3} style={{ minHeight: 70 }} value={emailNote} maxLength={2000} onChange={event => setEmailNote(event.target.value)} /></Field>
+                <div className={styles.full} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button type="button" className="action-button" disabled={emailing || !emailTo.trim()} onClick={() => void emailProposal()}>{emailing ? "Sending…" : lifecycle.status === "DRAFT" ? "Mark sent and email" : "Send email"}</button>
+                  <button type="button" className="action-button secondary" disabled={emailing} onClick={() => setEmailOpen(false)}>Cancel</button>
+                </div>
+              </div>}
+            {!emailInfo.configured && <p className={styles.hint}>Email is not set up on this site yet.</p>}
+            {sentLink && <p className={styles.hint}>Customer link: <a href={sentLink} target="_blank" rel="noreferrer">open what they see</a> · <button type="button" className={styles.linkButton} onClick={() => void navigator.clipboard?.writeText(sentLink).then(() => setMessage("Link copied."))}>Copy link</button></p>}
+          </div>}
+          {emailInfo?.approval && emailInfo.approval.revision === lifecycle.revision && lifecycle.status === "APPROVED" && <div className={styles.approvalBox}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- private signature route */}
+            <img src={emailInfo.approval.imageUrl} alt={`Signature of ${emailInfo.approval.signerName}`} />
+            <span>Approved online by <strong>{[emailInfo.approval.signerName, emailInfo.approval.signerTitle].filter(Boolean).join(", ")}</strong> · {stampTime(emailInfo.approval.signedAt)}</span>
+          </div>}
+          {emailInfo && emailInfo.history.length > 0 && <div className={styles.history}>
+            <div className={styles.field}>Emails{emailInfo.lastViewedAt ? <span className={styles.hint}> · customer opened the link {stampTime(emailInfo.lastViewedAt)}</span> : null}</div>
+            {emailInfo.history.slice(0, 6).map(item => <div key={item.id} className={styles.historyRow}>
+              <span><strong>{EMAIL_KINDS[item.kind] || "Email"}</strong> · {item.recipients.join(", ")}</span>
+              <span>{stampTime(item.createdAt)}</span>
+            </div>)}
+          </div>}
           {revisions.length > 0 && <div className={styles.history}>
             <div className={styles.field}>Earlier revisions</div>
             {revisions.map(item => <div key={item.revision} className={styles.historyRow} data-active={archived?.revision === item.revision}>
@@ -367,7 +435,8 @@ export function ProposalClient({ projectId }: { projectId: string }) {
       </div>
 
       <div className={styles.previewPane}>
-        <ProposalDocument proposal={{ ...shown.proposal, number: shownNumber }} settings={settings} pricing={shown.pricing} logoUrl={meta.companyLogoUrl} />
+        <ProposalDocument proposal={{ ...shown.proposal, number: shownNumber }} settings={settings} pricing={shown.pricing} logoUrl={meta.companyLogoUrl}
+          acceptance={emailInfo?.approval && emailInfo.approval.revision === shown.revision && (archived || lifecycle.status === "APPROVED") ? emailInfo.approval : null} />
       </div>
     </div>
   </div>;

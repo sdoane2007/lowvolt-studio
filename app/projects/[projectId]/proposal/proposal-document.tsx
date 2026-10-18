@@ -44,7 +44,10 @@ function PricingTable({ section, proposal }: { section: ProposalSection; proposa
   </div>;
 }
 
-export function ProposalDocument({ proposal, settings, pricing, logoUrl }: { proposal: Proposal; settings: ProposalSettings; pricing: ProposalPricing; logoUrl: string | null }) {
+/** A customer's online approval, printed in their signature block. */
+export type ProposalAcceptance = { signerName: string; signerTitle: string; signedAt: number; imageUrl: string };
+
+export function ProposalDocument({ proposal, settings, pricing, logoUrl, acceptance }: { proposal: Proposal; settings: ProposalSettings; pricing: ProposalPricing; logoUrl: string | null; acceptance?: ProposalAcceptance | null }) {
   const accent = { "--accent": settings.accentColor } as CSSProperties;
   const validUntil = addDays(proposal.date, proposal.validDays);
   const lumpSum = proposal.pricingStyle === "lumpSum";
@@ -114,7 +117,12 @@ export function ProposalDocument({ proposal, settings, pricing, logoUrl }: { pro
     <Section title="Acceptance" className={styles.acceptance}>
       <p>By signing below, the parties accept this proposal, including the scope, pricing, exclusions, and terms described above, and authorize {company} to proceed with the work.</p>
       <div className={styles.signGrid}>
-        <div className={styles.signBlock}><span className={styles.cardLabel}>{proposal.clientName || "Client"}</span><div className={styles.signLine} /><span>Authorized signature</span><div className={styles.signPair}><div><div className={styles.signLine} /><span>Printed name &amp; title</span></div><div><div className={styles.signLine} /><span>Date</span></div></div></div>
+        {acceptance
+          ? <div className={styles.signBlock}><span className={styles.cardLabel}>{proposal.clientName || "Client"}</span>
+            {/* eslint-disable-next-line @next/next/no-img-element -- the signature comes from a private route. */}
+            <div className={styles.signLine}><img src={acceptance.imageUrl} alt={`Signature of ${acceptance.signerName}`} className={styles.signImage} /></div><span>Signed online</span>
+            <div className={styles.signPair}><div><div className={styles.signLine}>{[acceptance.signerName, acceptance.signerTitle].filter(Boolean).join(", ")}</div><span>Printed name &amp; title</span></div><div><div className={styles.signLine}>{new Date(acceptance.signedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</div><span>Date</span></div></div></div>
+          : <div className={styles.signBlock}><span className={styles.cardLabel}>{proposal.clientName || "Client"}</span><div className={styles.signLine} /><span>Authorized signature</span><div className={styles.signPair}><div><div className={styles.signLine} /><span>Printed name &amp; title</span></div><div><div className={styles.signLine} /><span>Date</span></div></div></div>}
         <div className={styles.signBlock}><span className={styles.cardLabel}>{company}</span><div className={styles.signLine} /><span>Authorized signature</span><div className={styles.signPair}><div><div className={styles.signLine}>{[proposal.signerName, proposal.signerTitle].filter(Boolean).join(", ")}</div><span>Printed name &amp; title</span></div><div><div className={styles.signLine} /><span>Date</span></div></div></div>
       </div>
     </Section>
