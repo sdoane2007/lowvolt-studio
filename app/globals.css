@@ -707,6 +707,29 @@ a { color: inherit; text-decoration: none; }
 
 /* Phone tab bar: Home, Customers, Proposals, Prices, Company along the bottom (replaces the top menu on small screens) */
 .app-tabbar { display: none; }
+/* Desktop top menu: the icon and short label only show in the compact layout below 1080px. */
+.app-topnav svg, .app-topnav .nav-short { display: none; }
+@media (min-width: 761px) and (max-width: 1360px) {
+  .app-topbar { padding: 0 20px; }
+  .app-topbar .brand-mark { min-width: 0; margin-right: 22px; }
+  .app-topnav { gap: 2px; }
+  .app-topnav a { padding: 0 12px; }
+}
+@media (min-width: 761px) and (max-width: 1240px) {
+  .app-account-copy { display: none; }
+}
+@media (min-width: 761px) and (max-width: 1080px) {
+  .app-topbar { padding: 0 14px; gap: 10px; }
+  .app-topbar .brand-mark { margin-right: 0; }
+  .app-topbar .brand-mark span { display: none; }
+  .app-topnav { flex: 1; min-width: 0; justify-content: center; gap: 0; overflow-x: auto; scrollbar-width: none; }
+  .app-topnav::-webkit-scrollbar { display: none; }
+  .app-topnav a { flex-direction: column; justify-content: center; gap: 3px; min-width: 56px; padding: 0 5px; font-size: 10px; white-space: nowrap; }
+  .app-topnav svg { display: block; width: 20px; height: 20px; }
+  .app-topnav .nav-label { display: none; }
+  .app-topnav .nav-short { display: inline; }
+  .app-account { gap: 8px; }
+}
 @media (max-width: 760px) {
   .app-topbar { min-height: 0; grid-template-rows: 56px; padding: max(6px, env(safe-area-inset-top)) 14px 0; }
   .app-topnav { display: none; }
