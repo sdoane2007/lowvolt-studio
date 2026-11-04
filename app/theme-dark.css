@@ -463,6 +463,10 @@
 :where(:root[data-theme="dark"]) .rd-tips ul{color:#a8b7c9}
 :where(:root[data-theme="dark"]) .rd-schedule-table tbody tr:hover td{background:#111f2c}
 :where(:root[data-theme="dark"]) .rd-schedule-table tr.selected td{background:#132232}
+:where(:root[data-theme="dark"]) .rd-thumb{background:#121921}
+:where(:root[data-theme="dark"]) .rd-product img{background:#121921}
+:where(:root[data-theme="dark"]) .rd-product span{color:#a8b7c9}
+:where(:root[data-theme="dark"]) .rd-catalog-apply{background:#312612;color:#e7d0ab}
 @media (max-width:760px){
 :where(:root[data-theme="dark"]) .modal-actions{background:#121921}
 :where(:root[data-theme="dark"]) .mobile-library-navigation label{color:#92a3b2}

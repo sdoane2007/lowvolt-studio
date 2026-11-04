@@ -9,7 +9,7 @@ export type BackboneMedia = "SMF" | "OM3" | "OM4" | "OM5" | "CAT6" | "CAT6A" | "
 
 export type Floor = { id: string; name: string };
 export type Room = { id: string; floorId: string; name: string; kind: RoomKind; notes: string };
-export type Rack = { id: string; roomId: string; name: string; kind: RackKind; heightU: number; notes: string };
+export type Rack = { id: string; roomId: string; name: string; kind: RackKind; heightU: number; notes: string; manufacturer: string; model: string };
 export type RackDevice = {
   id: string;
   rackId: string;
@@ -80,7 +80,7 @@ export const MEDIA: { id: BackboneMedia; label: string; unit: "strands" | "pairs
 ];
 
 /** Common rack equipment. Manufacturer and model are left blank so they can be filled from the job's spec. */
-export type LibraryItem = Omit<RackDevice, "id" | "rackId" | "positionU" | "face" | "notes" | "manufacturer" | "model" | "portLabels"> & { key: string; group: "Generic" | "Ubiquiti UniFi"; manufacturer?: string; model?: string };
+export type LibraryItem = Omit<RackDevice, "id" | "rackId" | "positionU" | "face" | "notes" | "manufacturer" | "model" | "portLabels"> & { key: string; group: string; manufacturer?: string; model?: string };
 export const RACK_LIBRARY: LibraryItem[] = [
   { group: "Generic", key: "patch-24", name: "24-port Cat6 patch panel", category: "PATCH", heightU: 1, fullDepth: false, ports: 24, sfpPorts: 0, powerWatts: 0, poeBudgetWatts: 0, weightLbs: 3 },
   { group: "Generic", key: "patch-48", name: "48-port Cat6 patch panel", category: "PATCH", heightU: 2, fullDepth: false, ports: 48, sfpPorts: 0, powerWatts: 0, poeBudgetWatts: 0, weightLbs: 6 },
@@ -104,13 +104,6 @@ export const RACK_LIBRARY: LibraryItem[] = [
   { group: "Generic", key: "shelf-2u", name: "Vented shelf, 2U", category: "SHELF", heightU: 2, fullDepth: false, ports: 0, sfpPorts: 0, powerWatts: 0, poeBudgetWatts: 0, weightLbs: 6 },
   { group: "Generic", key: "blank-1u", name: "Blank panel, 1U", category: "BLANK", heightU: 1, fullDepth: false, ports: 0, sfpPorts: 0, powerWatts: 0, poeBudgetWatts: 0, weightLbs: 1 },
   { group: "Generic", key: "blank-2u", name: "Blank panel, 2U", category: "BLANK", heightU: 2, fullDepth: false, ports: 0, sfpPorts: 0, powerWatts: 0, poeBudgetWatts: 0, weightLbs: 1 },
-  // Typical UniFi specs for planning; confirm against the current datasheet before ordering.
-  { group: "Ubiquiti UniFi", key: "udm-pro-max", name: "Dream Machine Pro Max", manufacturer: "Ubiquiti", model: "UDM-Pro-Max", category: "ROUTER", heightU: 1, fullDepth: false, ports: 9, sfpPorts: 2, powerWatts: 50, poeBudgetWatts: 0, weightLbs: 11 },
-  { group: "Ubiquiti UniFi", key: "usw-pro-max-24-poe", name: "Switch Pro Max 24 PoE", manufacturer: "Ubiquiti", model: "USW-Pro-Max-24-PoE", category: "SWITCH", heightU: 1, fullDepth: false, ports: 24, sfpPorts: 2, powerWatts: 45, poeBudgetWatts: 400, weightLbs: 9 },
-  { group: "Ubiquiti UniFi", key: "usw-pro-48-poe", name: "Switch Pro 48 PoE", manufacturer: "Ubiquiti", model: "USW-Pro-48-PoE", category: "SWITCH", heightU: 1, fullDepth: false, ports: 48, sfpPorts: 4, powerWatts: 60, poeBudgetWatts: 600, weightLbs: 13 },
-  { group: "Ubiquiti UniFi", key: "usw-aggregation", name: "Switch Aggregation", manufacturer: "Ubiquiti", model: "USW-Aggregation", category: "SWITCH", heightU: 1, fullDepth: false, ports: 0, sfpPorts: 8, powerWatts: 20, poeBudgetWatts: 0, weightLbs: 3 },
-  { group: "Ubiquiti UniFi", key: "unvr", name: "Network Video Recorder", manufacturer: "Ubiquiti", model: "UNVR", category: "RECORDER", heightU: 1, fullDepth: true, ports: 1, sfpPorts: 1, powerWatts: 70, poeBudgetWatts: 0, weightLbs: 11 },
-  { group: "Ubiquiti UniFi", key: "unifi-patch-24", name: "Patch panel, 24-port", manufacturer: "Ubiquiti", model: "UACC-Rack-Panel-Patch-Blank-24", category: "PATCH", heightU: 1, fullDepth: false, ports: 24, sfpPorts: 0, powerWatts: 0, poeBudgetWatts: 0, weightLbs: 2 },
 ];
 
 const MAX_ITEMS = 2000;
@@ -133,7 +126,7 @@ export function cleanDesign(raw: unknown): NetworkDesign {
   const floorIds = new Set(floors.map(floor => floor.id));
   const rooms = unique(records(input.rooms).map(item => { const roomId = id(item.id), floorId = id(item.floorId); return roomId && floorId && floorIds.has(floorId) ? { id: roomId, floorId, name: text(item.name, 60) || "Room", kind: oneOf(item.kind, ROOM_KINDS, "IDF"), notes: notes(item.notes) } : null; }));
   const roomIds = new Set(rooms.map(room => room.id));
-  const racks = unique(records(input.racks).map(item => { const rackId = id(item.id), roomId = id(item.roomId); return rackId && roomId && roomIds.has(roomId) ? { id: rackId, roomId, name: text(item.name, 60) || "Rack", kind: oneOf(item.kind, RACK_KINDS, "FOUR_POST"), heightU: integer(item.heightU, 1, 60, 42), notes: notes(item.notes) } : null; }));
+  const racks = unique(records(input.racks).map(item => { const rackId = id(item.id), roomId = id(item.roomId); return rackId && roomId && roomIds.has(roomId) ? { id: rackId, roomId, name: text(item.name, 60) || "Rack", kind: oneOf(item.kind, RACK_KINDS, "FOUR_POST"), heightU: integer(item.heightU, 1, 60, 42), notes: notes(item.notes), manufacturer: text(item.manufacturer, 80), model: text(item.model, 120) } : null; }));
   const rackHeights = new Map(racks.map(rack => [rack.id, rack.heightU]));
   const devices = unique(records(input.devices).map(item => {
     const deviceId = id(item.id), rackId = id(item.rackId);
@@ -400,10 +393,10 @@ export function rackBillOfMaterials(design: NetworkDesign) {
   }
   for (const rack of design.racks) {
     const kind = RACK_KINDS.find(item => item.id === rack.kind)!.label;
-    const key = `RACK|${rack.kind}|${rack.heightU}`;
+    const key = `RACK|${rack.kind}|${rack.heightU}|${rack.manufacturer.toLowerCase()}|${rack.model.toLowerCase()}`;
     const row = rows.get(key);
     if (row) row.quantity += 1;
-    else rows.set(key, { name: `${rack.heightU}U ${kind.toLowerCase()}`, category: "OTHER", manufacturer: "", model: "", quantity: 1 });
+    else rows.set(key, { name: `${rack.heightU}U ${kind.toLowerCase()}`, category: "OTHER", manufacturer: rack.manufacturer, model: rack.model, quantity: 1 });
   }
   return [...rows.values()].sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
 }

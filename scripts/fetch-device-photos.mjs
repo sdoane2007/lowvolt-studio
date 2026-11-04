@@ -4,6 +4,7 @@
 //   npm run photos:fetch                 fetch photos that are not downloaded yet
 //   npm run photos:fetch -- --force      re-download everything
 //   npm run photos:fetch -- --only id1,id2
+//   npm run photos:fetch -- --catalog app/lib/network-catalog.json   (rack/network equipment)
 //
 // For each entry it uses, in order:
 //   1. `imageSource`, if set (a direct image URL);
@@ -18,7 +19,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const catalogPath = path.join(root, "app/lib/industry-products-extended.json");
+const catalogIndex = process.argv.indexOf("--catalog");
+const catalogPath = path.resolve(root, catalogIndex >= 0 ? process.argv[catalogIndex + 1] : "app/lib/industry-products-extended.json");
 const manifestPath = path.join(root, "app/lib/device-photos.json");
 const outDir = path.join(root, "public/device-models");
 
@@ -152,6 +154,8 @@ const report = { downloaded: [], reused: [], kept: [], noSource: [], failed: [],
 
 for (const entry of catalog) {
   if (only && !only.has(entry.id)) continue;
+  // Entries that already point at a bundled photo need nothing.
+  if (entry.photo && !force && (await exists(path.join(root, "public", entry.photo)))) { report.kept.push(entry.id); continue; }
   const current = manifest[entry.id];
   if (current && !force && (await exists(path.join(root, "public", current.photo)))) { report.kept.push(entry.id); continue; }
   try {
@@ -172,7 +176,7 @@ const sorted = Object.fromEntries(Object.entries(manifest).sort(([a], [b]) => a.
 await writeFile(manifestPath, JSON.stringify(sorted, null, 2) + "\n");
 
 console.log(`Downloaded ${report.downloaded.length}, reused ${report.reused.length}, already present ${report.kept.length}.`);
-if (report.noSource.length) console.log(`\nNo photoPage/imageSource yet (${report.noSource.length}) — add one in industry-products-extended.json:\n  ${report.noSource.join("\n  ")}`);
+if (report.noSource.length) console.log(`\nNo photoPage/imageSource yet (${report.noSource.length}) — add one in ${path.relative(root, catalogPath)}:\n  ${report.noSource.join("\n  ")}`);
 if (report.failed.length) console.log(`\nFailed (${report.failed.length}) — fix the photoPage or set imageSource directly:\n  ${report.failed.join("\n  ")}`);
 if (report.fromListing.length) console.log(`\nFound on a listing page rather than the product's own page (${report.fromListing.length}) — double-check these:\n  ${report.fromListing.join("\n  ")}`);
 console.log("\nReview the new images in public/device-models/, then commit them with app/lib/device-photos.json.");

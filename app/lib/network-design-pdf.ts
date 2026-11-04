@@ -1,4 +1,5 @@
 // Printable network plan: stacking plan, one page per rack (front and rear elevations), and an equipment list.
+import { FINISHES, findCatalogDevice, wordmark } from "./network-catalog";
 import { CATEGORIES, FACE_UNIT, FACE_WIDTH, MEDIA, PATCH_COLORS, RACK_KINDS, backboneTotals, cordList, faceplate, linkLabel, patchSchedule, portKey, rackBillOfMaterials, rackSummary, roomLabel, stackingLayout, type NetworkDesign } from "./network-design";
 
 type Rgb = [number, number, number];
@@ -85,8 +86,10 @@ export async function buildNetworkDesignPdf(design: NetworkDesign, projectName: 
           setText(Math.min(7, unit * 0.55), "normal", MUTED); pdf.text(fit(`${device.name} (${device.face.toLowerCase()})`, body - 10), left + rail + 5, deviceTop + Math.min(deviceHeight, unit) * 0.68);
           continue;
         }
-        // Faceplate: dark body, category stripe, and the same port layout as the on-screen rack.
-        pdf.setFillColor(36, 41, 48); pdf.setDrawColor(...INK);
+        // Faceplate in the product's real finish, category stripe, and the same port layout as the on-screen rack.
+        const catalogItem = findCatalogDevice(device);
+        const finish = catalogItem ? FINISHES[catalogItem.finish] : null;
+        pdf.setFillColor(...(finish ? hex(finish.body) : [36, 41, 48] as Rgb)); pdf.setDrawColor(...INK);
         pdf.rect(left + rail + 1, deviceTop + 0.5, body - 2, deviceHeight - 1, "FD");
         pdf.setFillColor(...hex(CATEGORIES.find(item => item.id === device.category)!.color));
         pdf.rect(left + rail + 2, deviceTop + 1.5, 2.2, deviceHeight - 3, "F");
@@ -99,9 +102,11 @@ export async function buildNetworkDesignPdf(design: NetworkDesign, projectName: 
           pdf.rect(left + rail + 1 + spot.x * scaleX, deviceTop + spot.y * scaleY, spot.w * scaleX, spot.h * scaleY, "FD");
         }
         pdf.setLineWidth(1);
+        const brand = wordmark(device.manufacturer), firstPortX = plate.ports.length ? Math.min(...plate.ports.map(port => port.x)) : FACE_WIDTH;
+        if (brand && plate.ports.length && (firstPortX - 26) * scaleX >= brand.length * Math.min(5, unit * 0.4) * 0.6) { setText(Math.min(5, unit * 0.4), "bold", finish ? hex(finish.text) : [170, 180, 190]); pdf.text(brand, left + rail + 6, deviceTop + Math.min(deviceHeight, unit) * 0.62); }
         // Gear without ports gets its name on the faceplate; ported gear is identified by U in the table below.
         if (!plate.ports.length) {
-          setText(Math.min(7.5, unit * 0.6), "bold", [255, 255, 255]);
+          setText(Math.min(7.5, unit * 0.6), "bold", finish && finish.text !== FINISHES.black.text ? [33, 37, 41] : [255, 255, 255]);
           pdf.text(fit(`${device.name}${device.model ? ` · ${device.model}` : ""}`, body - 14), left + rail + 8, deviceTop + Math.min(deviceHeight, unit) * 0.68);
         }
       }
