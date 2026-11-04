@@ -1,17 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { RackDesigner } from "./rack-designer";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BackboneLink, CATEGORIES, MEDIA, RACK_HEIGHTS, RACK_KINDS, RACK_LIBRARY, ROOM_KINDS, backboneTotals, findSlot, newId, placementProblem, rackBillOfMaterials, rackSummary, removeFromDesign, roomLabel, stackingLayout,
-  type Face, type NetworkDesign, type Rack, type RackDevice, type Room,
+  BackboneLink, MEDIA, ROOM_KINDS, backboneTotals, newId, rackBillOfMaterials, removeFromDesign, roomLabel, stackingLayout,
+  type NetworkDesign, type Room,
 } from "@/app/lib/network-design";
 
 type View = "racks" | "stacking";
 type SaveState = "saved" | "dirty" | "saving" | "error";
-const U_PX = 18;
-const categoryColor = (category: RackDevice["category"]) => CATEGORIES.find(item => item.id === category)!.color;
-const fit = (value: string, max = 36) => value.length > max ? `${value.slice(0, max - 1)}…` : value;
 
 type Snapshot = { name: string; design: NetworkDesign };
 
@@ -138,166 +136,10 @@ export function NetworkPlanEditor({ projectId, planId }: { projectId: string; pl
       <button type="button" role="tab" aria-selected={view === "stacking"} className={view === "stacking" ? "active" : ""} onClick={() => setView("stacking")}>Stacking plan <span>{design.floors.length}</span></button>
     </div>
     {view === "racks"
-      ? <RackView design={design} canEdit={canEdit} rackId={rackId} onSelectRack={setRackId} update={update} />
+      ? <RackDesigner design={design} canEdit={canEdit} rackId={rackId} onSelectRack={setRackId} update={update} />
       : <StackingView design={design} canEdit={canEdit} update={update} onOpenRack={id => { setRackId(id); setView("racks"); }} />}
     {canEdit && <p className="network-delete"><button type="button" className="danger-link" onClick={() => void removePlan()}>Delete this network plan</button></p>}
   </div>;
-}
-
-// ---------- Rack elevations ----------
-
-function RackView({ design, canEdit, rackId, onSelectRack, update }: { design: NetworkDesign; canEdit: boolean; rackId: string; onSelectRack: (id: string) => void; update: (change: (current: NetworkDesign) => NetworkDesign) => void }) {
-  const rack = design.racks.find(item => item.id === rackId) || design.racks[0] || null;
-  const [deviceId, setDeviceId] = useState("");
-  const [face, setFace] = useState<Face>("FRONT");
-  const [message, setMessage] = useState("");
-  const devices = useMemo(() => rack ? design.devices.filter(device => device.rackId === rack.id) : [], [design.devices, rack]);
-  const selected = devices.find(device => device.id === deviceId) || null;
-  const summary = rack ? rackSummary(rack, design.devices) : null;
-
-  function addRack() {
-    // The first rack on a project gets a default floor and MDF so it has a home on the stacking plan.
-    const floor = design.floors[0] || { id: newId(), name: "Level 1" };
-    const room: Room = (rack && design.rooms.find(item => item.id === rack.roomId)) || design.rooms[0] || { id: newId(), floorId: floor.id, name: "MDF", kind: "MDF", notes: "" };
-    const created: Rack = { id: newId(), roomId: room.id, name: `Rack ${String.fromCharCode(65 + design.racks.filter(item => item.roomId === room.id).length % 26)}`, kind: "FOUR_POST", heightU: 42, notes: "" };
-    update(current => ({
-      ...current,
-      floors: current.floors.some(item => item.id === room.floorId) ? current.floors : [...current.floors, floor],
-      rooms: current.rooms.some(item => item.id === room.id) ? current.rooms : [...current.rooms, room],
-      racks: [...current.racks, created],
-    }));
-    onSelectRack(created.id); setDeviceId(""); setMessage("");
-  }
-
-  function setRack(changes: Partial<Rack>) { if (rack) update(current => ({ ...current, racks: current.racks.map(item => item.id === rack.id ? { ...item, ...changes } : item) })); }
-  function setDevice(id: string, changes: Partial<RackDevice>) {
-    const device = devices.find(item => item.id === id);
-    if (!device || !rack) return false;
-    const problem = placementProblem(rack, devices, { ...device, ...changes });
-    if (problem && ("positionU" in changes || "heightU" in changes || "face" in changes || "fullDepth" in changes)) { setMessage(problem); return false; }
-    setMessage("");
-    update(current => ({ ...current, devices: current.devices.map(item => item.id === id ? { ...item, ...changes } : item) }));
-    return true;
-  }
-  function addDevice(template: typeof RACK_LIBRARY[number] | null) {
-    if (!rack) return;
-    const heightU = template?.heightU ?? 1, fullDepth = template?.fullDepth ?? false;
-    const positionU = findSlot(rack, devices, heightU, face, fullDepth);
-    if (positionU == null) { setMessage(`No ${heightU}U space is free on the ${face.toLowerCase()} of ${rack.name}.`); return; }
-    const device: RackDevice = { id: newId(), rackId: rack.id, name: template?.name || "Custom device", category: template?.category || "OTHER", manufacturer: "", model: "", positionU, heightU, face, fullDepth, ports: template?.ports ?? 0, powerWatts: template?.powerWatts ?? 0, poeBudgetWatts: template?.poeBudgetWatts ?? 0, weightLbs: template?.weightLbs ?? 0, notes: "" };
-    update(current => ({ ...current, devices: [...current.devices, device] }));
-    setDeviceId(device.id); setMessage("");
-  }
-
-  return <div className="rack-layout">
-    <aside className="panel rack-list">
-      <div className="panel-head"><div><h2>Racks</h2><p>Grouped by room. Rooms and floors are edited on the stacking plan.</p></div></div>
-      {design.floors.map(floor => <div key={floor.id} className="rack-list-floor"><b>{floor.name}</b>
-        {design.rooms.filter(room => room.floorId === floor.id).map(room => <div key={room.id} className="rack-list-room"><span>{roomLabel(room)}</span>
-          {design.racks.filter(item => item.roomId === room.id).map(item => { const itemSummary = rackSummary(item, design.devices); return <button type="button" key={item.id} className={item.id === rack?.id ? "active" : ""} onClick={() => { onSelectRack(item.id); setDeviceId(""); setMessage(""); }}><span>{item.name}</span><small>{item.heightU}U · {itemSummary.percentUsed}% used{itemSummary.problems.length ? " · ⚠" : ""}</small></button>; })}
-        </div>)}
-      </div>)}
-      {!design.racks.length && <p className="rack-empty">No racks yet.</p>}
-      {canEdit && <div className="rack-list-actions"><button type="button" className="action-button" onClick={addRack}>＋ Add rack</button></div>}
-    </aside>
-
-    {rack && summary ? <div className="rack-main">
-      <section className="panel">
-        <div className="panel-head rack-head">
-          {canEdit ? <div className="rack-fields">
-            <label className="form-field"><span>Rack name</span><input value={rack.name} maxLength={60} onChange={event => setRack({ name: event.target.value })} /></label>
-            <label className="form-field"><span>Room</span><select value={rack.roomId} onChange={event => setRack({ roomId: event.target.value })}>{design.floors.map(floor => <optgroup key={floor.id} label={floor.name}>{design.rooms.filter(room => room.floorId === floor.id).map(room => <option key={room.id} value={room.id}>{roomLabel(room)}</option>)}</optgroup>)}</select></label>
-            <label className="form-field"><span>Type</span><select value={rack.kind} onChange={event => setRack({ kind: event.target.value as Rack["kind"] })}>{RACK_KINDS.map(kind => <option key={kind.id} value={kind.id}>{kind.label}</option>)}</select></label>
-            <label className="form-field"><span>Height</span><select value={rack.heightU} onChange={event => { const heightU = Number(event.target.value); const tooHigh = devices.filter(device => device.positionU + device.heightU - 1 > heightU); if (tooHigh.length) { setMessage(`Move ${tooHigh.map(device => device.name).join(", ")} below U${heightU + 1} first.`); return; } setRack({ heightU }); }}>{[...new Set([...RACK_HEIGHTS, rack.heightU])].sort((a, b) => a - b).map(height => <option key={height} value={height}>{height}U</option>)}</select></label>
-          </div> : <div><h2>{rack.name}</h2><p>{roomLabel(design.rooms.find(room => room.id === rack.roomId)!)} · {rack.heightU}U {RACK_KINDS.find(kind => kind.id === rack.kind)!.label.toLowerCase()}</p></div>}
-          {canEdit && <button type="button" className="danger-link" onClick={() => { if (confirm(`Delete ${rack.name} and its ${devices.length} devices?`)) { update(current => removeFromDesign(current, { rackId: rack.id })); onSelectRack(""); } }}>Delete rack</button>}
-        </div>
-        <div className="report-summary rack-summary">
-          <div><span>Space used</span><strong>{summary.usedU}U / {rack.heightU}U</strong><small>{summary.freeU}U free · {summary.percentUsed}%</small></div>
-          <div><span>Power draw</span><strong>{summary.powerWatts.toLocaleString()} W</strong><small>{Math.round(summary.powerWatts / 120 * 10) / 10} A at 120 V</small></div>
-          <div><span>PoE budget</span><strong>{summary.poeBudgetWatts.toLocaleString()} W</strong></div>
-          <div><span>Ports</span><strong>{summary.patchPorts} patch / {summary.switchPorts} switch</strong>{summary.patchPorts > summary.switchPorts && <small className="rack-warn">More patch ports than switch ports</small>}</div>
-        </div>
-        {(message || summary.problems.length > 0) && <ul className="rack-problems" role="alert">{message && <li>{message}</li>}{summary.problems.map(problem => <li key={problem}>{problem}</li>)}</ul>}
-        <div className="rack-elevations">
-          {(["FRONT", "REAR"] as Face[]).map(side => <RackElevation key={side} rack={rack} devices={devices} face={side} selectedId={selected?.id || ""} editable={canEdit} onSelect={id => { setDeviceId(id); setFace(side); setMessage(""); }} onMove={(id, positionU) => setDevice(id, { positionU })} />)}
-        </div>
-      </section>
-    </div> : <div className="panel rack-main"><div className="panel-empty"><b>No rack selected</b>{canEdit ? "Add a rack to start an elevation. A Level 1 MDF is created for the first rack, and you can rename it on the stacking plan." : "No racks have been designed for this project yet."}</div></div>}
-
-    {rack && <aside className="rack-side">
-      {selected ? <section className="panel">
-        <div className="panel-head"><div><h2>{canEdit ? "Edit equipment" : selected.name}</h2><p>U{selected.positionU}{selected.heightU > 1 ? `–U${selected.positionU + selected.heightU - 1}` : ""} · {selected.face === "FRONT" ? "front" : "rear"}{selected.fullDepth ? " · full depth" : ""}</p></div><button type="button" className="icon-button" aria-label="Close" onClick={() => setDeviceId("")}>×</button></div>
-        {canEdit ? <div className="rack-device-form">
-          <label className="form-field full"><span>Name / label</span><input value={selected.name} maxLength={80} onChange={event => setDevice(selected.id, { name: event.target.value })} /></label>
-          <label className="form-field"><span>Manufacturer</span><input value={selected.manufacturer} maxLength={80} onChange={event => setDevice(selected.id, { manufacturer: event.target.value })} /></label>
-          <label className="form-field"><span>Model</span><input value={selected.model} maxLength={120} onChange={event => setDevice(selected.id, { model: event.target.value })} /></label>
-          <label className="form-field"><span>Type</span><select value={selected.category} onChange={event => setDevice(selected.id, { category: event.target.value as RackDevice["category"] })}>{CATEGORIES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-          <label className="form-field"><span>Bottom U</span><input type="number" min={1} max={rack.heightU} value={selected.positionU} onChange={event => setDevice(selected.id, { positionU: Number(event.target.value) || 1 })} /></label>
-          <label className="form-field"><span>Height (U)</span><input type="number" min={1} max={20} value={selected.heightU} onChange={event => setDevice(selected.id, { heightU: Math.max(1, Number(event.target.value) || 1) })} /></label>
-          <label className="form-field"><span>Mounted on</span><select value={selected.face} onChange={event => setDevice(selected.id, { face: event.target.value as Face })}><option value="FRONT">Front</option><option value="REAR">Rear</option></select></label>
-          <label className="price-book-check full"><input type="checkbox" checked={selected.fullDepth} onChange={event => setDevice(selected.id, { fullDepth: event.target.checked })} /> Full depth (blocks front and rear)</label>
-          <label className="form-field"><span>Ports</span><input type="number" min={0} value={selected.ports} onChange={event => setDevice(selected.id, { ports: Math.max(0, Math.round(Number(event.target.value) || 0)) })} /></label>
-          <label className="form-field"><span>Power draw (W)</span><input type="number" min={0} value={selected.powerWatts} onChange={event => setDevice(selected.id, { powerWatts: Math.max(0, Number(event.target.value) || 0) })} /></label>
-          <label className="form-field"><span>PoE budget (W)</span><input type="number" min={0} value={selected.poeBudgetWatts} onChange={event => setDevice(selected.id, { poeBudgetWatts: Math.max(0, Number(event.target.value) || 0) })} /></label>
-          <label className="form-field"><span>Weight (lb)</span><input type="number" min={0} value={selected.weightLbs} onChange={event => setDevice(selected.id, { weightLbs: Math.max(0, Number(event.target.value) || 0) })} /></label>
-          <label className="form-field full"><span>Notes</span><textarea rows={2} value={selected.notes} onChange={event => setDevice(selected.id, { notes: event.target.value })} /></label>
-          <div className="rack-device-actions full">
-            <button type="button" className="print-duplicate" onClick={() => setDevice(selected.id, { positionU: selected.positionU + 1 })}>Move up 1U</button>
-            <button type="button" className="print-duplicate" onClick={() => setDevice(selected.id, { positionU: selected.positionU - 1 })}>Move down 1U</button>
-            <button type="button" className="print-duplicate" onClick={() => { const copy = { ...selected, id: newId(), positionU: findSlot(rack, devices, selected.heightU, selected.face, selected.fullDepth) ?? 0 }; if (!copy.positionU) { setMessage("No free space for a copy."); return; } update(current => ({ ...current, devices: [...current.devices, copy] })); setDeviceId(copy.id); }}>Duplicate</button>
-            <button type="button" className="danger-link" onClick={() => { update(current => ({ ...current, devices: current.devices.filter(item => item.id !== selected.id) })); setDeviceId(""); }}>Remove</button>
-          </div>
-        </div> : <div className="rack-device-readonly">{[selected.manufacturer, selected.model].filter(Boolean).join(" ") || "No model specified"}{selected.ports ? ` · ${selected.ports} ports` : ""}{selected.notes && <p>{selected.notes}</p>}</div>}
-      </section> : canEdit && <section className="panel">
-        <div className="panel-head"><div><h2>Add equipment</h2><p>Placed in the highest free space on the {face === "FRONT" ? "front" : "rear"}. Drag in the elevation to move it.</p></div></div>
-        <div className="rack-face-toggle" role="group" aria-label="Add to face"><button type="button" className={face === "FRONT" ? "active" : ""} onClick={() => setFace("FRONT")}>Front</button><button type="button" className={face === "REAR" ? "active" : ""} onClick={() => setFace("REAR")}>Rear</button></div>
-        <div className="rack-library">{RACK_LIBRARY.map(item => <button type="button" key={item.key} onClick={() => addDevice(item)}><i style={{ background: categoryColor(item.category) }} /><span>{item.name}</span><em>{item.heightU}U</em></button>)}<button type="button" onClick={() => addDevice(null)}><i style={{ background: categoryColor("OTHER") }} /><span>Custom device</span><em>1U</em></button></div>
-      </section>}
-    </aside>}
-  </div>;
-}
-
-function RackElevation({ rack, devices, face, selectedId, editable, onSelect, onMove }: { rack: Rack; devices: RackDevice[]; face: Face; selectedId: string; editable: boolean; onSelect: (id: string) => void; onMove: (id: string, positionU: number) => boolean }) {
-  const [drag, setDrag] = useState<{ id: string; startY: number; startU: number; positionU: number } | null>(null);
-  const railWidth = 26, bodyWidth = 230, width = railWidth * 2 + bodyWidth, height = rack.heightU * U_PX + 24;
-  const yFor = (positionU: number, heightU: number) => 12 + (rack.heightU - (positionU + heightU - 1)) * U_PX;
-  const visible = devices.filter(device => device.face === face || device.fullDepth);
-
-  function start(event: ReactPointerEvent<SVGGElement>, device: RackDevice) {
-    onSelect(device.id);
-    if (!editable || (device.face !== face && device.fullDepth)) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setDrag({ id: device.id, startY: event.clientY, startU: device.positionU, positionU: device.positionU });
-  }
-  function move(event: ReactPointerEvent<SVGGElement>) {
-    if (!drag) return;
-    const svg = event.currentTarget.ownerSVGElement!;
-    const scale = svg.viewBox.baseVal.height / svg.getBoundingClientRect().height;
-    const positionU = Math.max(1, Math.min(rack.heightU, drag.startU - Math.round((event.clientY - drag.startY) * scale / U_PX)));
-    if (positionU !== drag.positionU) setDrag({ ...drag, positionU });
-  }
-  function end() { if (drag && drag.positionU !== drag.startU) onMove(drag.id, drag.positionU); setDrag(null); }
-
-  return <figure className="rack-elevation">
-    <figcaption>{face === "FRONT" ? "Front" : "Rear"}</figcaption>
-    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${rack.name} ${face.toLowerCase()} elevation`}>
-      <rect className="rack-frame" x={0.5} y={0.5} width={width - 1} height={height - 1} rx={4} />
-      <rect className="rack-body" x={railWidth} y={12} width={bodyWidth} height={rack.heightU * U_PX} />
-      {Array.from({ length: rack.heightU }, (_, index) => { const unit = rack.heightU - index, y = 12 + index * U_PX; return <g key={unit}><line className="rack-u-line" x1={railWidth} x2={railWidth + bodyWidth} y1={y} y2={y} /><text className="rack-u-label" x={railWidth / 2} y={y + U_PX / 2 + 3.5} textAnchor="middle">{unit}</text><text className="rack-u-label" x={width - railWidth / 2} y={y + U_PX / 2 + 3.5} textAnchor="middle">{unit}</text></g>; })}
-      {visible.map(device => {
-        const positionU = drag?.id === device.id ? drag.positionU : device.positionU;
-        const y = yFor(positionU, device.heightU), h = device.heightU * U_PX;
-        const fromOtherSide = device.face !== face;
-        const invalid = drag?.id === device.id && placementProblem(rack, devices, { ...device, positionU }) !== null;
-        return <g key={device.id} className={`rack-device${device.id === selectedId ? " selected" : ""}${fromOtherSide ? " other-side" : ""}${invalid ? " invalid" : ""}${editable && !fromOtherSide ? " draggable" : ""}`} onPointerDown={event => start(event, device)} onPointerMove={move} onPointerUp={end} onPointerCancel={() => setDrag(null)}>
-          <rect x={railWidth + 2} y={y + 1} width={bodyWidth - 4} height={h - 2} rx={2} fill={fromOtherSide ? undefined : categoryColor(device.category)} />
-          <text x={railWidth + 10} y={y + Math.min(h, U_PX) / 2 + 4} fill={fromOtherSide ? undefined : "#fff"}>{fit(fromOtherSide ? `${device.name} (${device.face === "FRONT" ? "front" : "rear"})` : `${device.name}${device.model ? ` · ${device.model}` : ""}`)}</text>
-          <title>{`${device.name} — U${positionU}${device.heightU > 1 ? `–U${positionU + device.heightU - 1}` : ""}`}</title>
-        </g>;
-      })}
-    </svg>
-  </figure>;
 }
 
 // ---------- Stacking plan ----------

@@ -15,7 +15,7 @@ const PREFIX = ':root[data-theme="dark"]';
 const SCOPE = ':where(:root[data-theme="dark"])';
 
 // Paper-like or marketing areas that keep their light look in dark mode.
-const KEEP_LIGHT = /blueprint-sheet|plan-window|placed-device|device-layer|mini-fov|line-run-(layer|draw-layer|segment-label|total-label)|door-package-marker|photo-marker|marker-|sheet-(legend|title-block|brand|number|print-info|project-info)|plan-(legend|title-block|grid)|report-sheet|note-sheet-preview|service-report|report-(letterhead|logo|company|title|parties|totals|note|signoff|signed|sigline|fineprint)|signature-canvas|document-paper|\.hero|home-hero|landing|home-legal|home-nav|home-capability|capability-|catalog-strip|trust-line|role-pills|device-dock|dock-card|nav-cta|blueprint-sheet-preview|^html|^body|^\*/;
+const KEEP_LIGHT = /rd-(rack|hole|u-line|u-label|drop|body|device|other-label|decor|port|notch|cord)|blueprint-sheet|plan-window|placed-device|device-layer|mini-fov|line-run-(layer|draw-layer|segment-label|total-label)|door-package-marker|photo-marker|marker-|sheet-(legend|title-block|brand|number|print-info|project-info)|plan-(legend|title-block|grid)|report-sheet|note-sheet-preview|service-report|report-(letterhead|logo|company|title|parties|totals|note|signoff|signed|sigline|fineprint)|signature-canvas|document-paper|\.hero|home-hero|landing|home-legal|home-nav|home-capability|capability-|catalog-strip|trust-line|role-pills|device-dock|dock-card|nav-cta|blueprint-sheet-preview|^html|^body|^\*/;
 
 // ---------- color math ----------
 const clamp = (value, min = 0, max = 1) => Math.min(max, Math.max(min, value));
