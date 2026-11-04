@@ -1212,3 +1212,20 @@ line.rd-decor.dark{stroke:#0b0d10;stroke-width:5}
 .rd-swatch{display:inline-block;width:10px;height:10px;margin-right:6px;border:1px solid rgba(0,0,0,.25);border-radius:50%;vertical-align:-1px}
 @media (max-width:1280px){.rack-designer{grid-template-columns:240px minmax(0,1fr)}.rd-right{grid-column:1/-1;position:static}}
 @media (max-width:760px){.rack-designer{grid-template-columns:minmax(0,1fr)}.rd-hint{margin-left:0;flex-basis:100%}.rd-face-scroll{padding:8px;max-height:70vh}.rd-ends{grid-template-columns:minmax(0,1fr)}.rd-arrow{display:none}}
+
+/* Rack designer: real equipment catalog and photos */
+.rd-library-body{border-top:1px solid var(--line)}
+.rd-library-search{display:block;margin:12px 12px 4px;max-width:none}
+.rd-library summary span{margin-left:4px;color:var(--muted);font-weight:700}
+.rd-library .rack-library button{min-height:46px}
+.rd-thumb{flex:none;width:40px;height:40px;border-radius:6px;background:#fff;object-fit:contain;border:1px solid var(--line)}
+.rd-rack-photo{flex:none;width:72px;height:72px;border-radius:8px;background:#fff;object-fit:contain;border:1px solid var(--line)}
+.rack-fields:has(.rd-rack-model){grid-template-columns:repeat(3,minmax(0,1fr))}.rack-fields .rd-rack-model{grid-column:span 2}
+.rd-brand{font-size:15px;font-weight:900;letter-spacing:.06em;pointer-events:none}
+.rd-product{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-bottom:1px solid var(--line)}
+.rd-product img{flex:none;width:96px;height:96px;border-radius:8px;background:#fff;object-fit:contain;border:1px solid var(--line)}
+.rd-product-none{flex:none;display:grid;place-items:center;width:96px;height:96px;border:1px dashed var(--line);border-radius:8px;color:var(--muted);font-size:11px;text-align:center}
+.rd-product>div:last-child{display:grid;gap:3px;min-width:0;font-size:12px}.rd-product b{font-size:13px}.rd-product span{color:#405267}.rd-product small{color:var(--muted);line-height:1.45}
+.rd-catalog-apply{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);background:#fff8ec;color:#7a4b00;font-size:12px}
+@media (max-width:760px){.rack-fields:has(.rd-rack-model){grid-template-columns:1fr 1fr}.rack-fields .rd-rack-model{grid-column:1/-1}}
+.rack-device-form input[type=checkbox]{width:auto;min-height:0;height:auto}
