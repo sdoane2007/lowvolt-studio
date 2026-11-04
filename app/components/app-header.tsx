@@ -38,7 +38,7 @@ export function AppHeader({ user, active = "projects" }: { user: ProductUser; ac
           <span>LowVolt Studio</span>
         </Link>
         <nav className="app-topnav" aria-label="Application">
-          {SECTIONS.map((section) => <Link key={section.id} className={active === section.id ? "active" : ""} aria-current={active === section.id ? "page" : undefined} href={section.href}>{section.label}</Link>)}
+          {SECTIONS.map((section) => <Link key={section.id} className={active === section.id ? "active" : ""} aria-current={active === section.id ? "page" : undefined} href={section.href} title={section.label}>{section.icon}<span className="nav-label">{section.label}</span><span className="nav-short" aria-hidden="true">{section.short}</span></Link>)}
         </nav>
         <div className="app-account">
           <InstallAppButton />
