@@ -1,3 +1,26 @@
+-- Customers were added to db/schema.ts (commit 157d412) without a migration, and this migration was the first to
+-- depend on them, so a fresh database failed here with "no such table: customers". Databases that already applied
+-- this migration never re-run it, so adding these statements only repairs new databases and backup restores.
+CREATE TABLE IF NOT EXISTS `customers` (
+	`id` text PRIMARY KEY NOT NULL,
+	`organization_id` text NOT NULL,
+	`name` text NOT NULL,
+	`contact_name` text DEFAULT '' NOT NULL,
+	`email` text DEFAULT '' NOT NULL,
+	`phone` text DEFAULT '' NOT NULL,
+	`address` text DEFAULT '' NOT NULL,
+	`notes` text DEFAULT '' NOT NULL,
+	`archived` integer DEFAULT false NOT NULL,
+	`created_by` text NOT NULL,
+	`created_at` integer NOT NULL,
+	`updated_at` integer NOT NULL,
+	FOREIGN KEY (`organization_id`) REFERENCES `organizations`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`created_by`) REFERENCES `users`(`email`) ON UPDATE no action ON DELETE no action
+);
+--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS `idx_customers_organization` ON `customers` (`organization_id`);--> statement-breakpoint
+ALTER TABLE `projects` ADD `customer_id` text REFERENCES customers(id) ON DELETE set null;--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS `idx_projects_customer` ON `projects` (`customer_id`);--> statement-breakpoint
 CREATE TABLE `customer_sites` (
 	`id` text PRIMARY KEY NOT NULL,
 	`organization_id` text NOT NULL,
