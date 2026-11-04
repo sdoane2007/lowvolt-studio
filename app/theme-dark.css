@@ -454,6 +454,15 @@
 :where(:root[data-theme="dark"]) .stacking-totals{color:#a8b7c9}
 :where(:root[data-theme="dark"]) .stacking-row input,:where(:root[data-theme="dark"]) .stacking-row select{border:1px solid #354c60;background:#121921}
 :where(:root[data-theme="dark"]) .backbone-table select,:where(:root[data-theme="dark"]) .backbone-table input{border:1px solid #31465a;background:#121921}
+:where(:root[data-theme="dark"]) .rd-zoom button{border:1px solid #31465a;background:#121921}
+:where(:root[data-theme="dark"]) .rd-field-label{color:#a8b7c9}
+:where(:root[data-theme="dark"]) .rd-end input{border:1px solid #354c60}
+:where(:root[data-theme="dark"]) .rd-autopatch{background:#111e2d}
+:where(:root[data-theme="dark"]) .rd-autopatch p{color:#a8b7c9}
+:where(:root[data-theme="dark"]) .rd-autopatch select{border:1px solid #354c60;background:#121921}
+:where(:root[data-theme="dark"]) .rd-tips ul{color:#a8b7c9}
+:where(:root[data-theme="dark"]) .rd-schedule-table tbody tr:hover td{background:#111f2c}
+:where(:root[data-theme="dark"]) .rd-schedule-table tr.selected td{background:#132232}
 @media (max-width:760px){
 :where(:root[data-theme="dark"]) .modal-actions{background:#121921}
 :where(:root[data-theme="dark"]) .mobile-library-navigation label{color:#92a3b2}

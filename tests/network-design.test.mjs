@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { backboneTotals, cleanDesign, findSlot, linkLabel, placementProblem, rackBillOfMaterials, rackSummary, removeFromDesign } from "../app/lib/network-design.ts";
+import { autoPatch, backboneTotals, cleanDesign, cordList, estimateCordLength, faceplate, findSlot, linkLabel, patchAt, patchSchedule, placementProblem, prunePatches, rackBillOfMaterials, rackSummary, removeFromDesign } from "../app/lib/network-design.ts";
 
-const device = (id, positionU, extra = {}) => ({ id, rackId: "r1", name: id, category: "SWITCH", manufacturer: "", model: "", positionU, heightU: 1, face: "FRONT", fullDepth: false, ports: 0, powerWatts: 0, poeBudgetWatts: 0, weightLbs: 0, notes: "", ...extra });
+const device = (id, positionU, extra = {}) => ({ id, rackId: "r1", name: id, category: "SWITCH", manufacturer: "", model: "", positionU, heightU: 1, face: "FRONT", fullDepth: false, ports: 0, sfpPorts: 0, portLabels: {}, powerWatts: 0, poeBudgetWatts: 0, weightLbs: 0, notes: "", ...extra });
 const rack = { id: "r1", roomId: "m", name: "Rack A", kind: "FOUR_POST", heightU: 42, notes: "" };
 const design = () => cleanDesign({
   floors: [{ id: "f2", name: "Level 2" }, { id: "f1", name: "Level 1" }],
@@ -111,4 +111,94 @@ test("runs that skip a floor use a riser channel instead of crossing the room in
   assert.equal(link.label, "2×12 OS2");
   assert.equal(shortLinkLabel({ media: "CAT6A", cables: 4, strands: 0, label: "" }), "4×Cat6A");
   assert.equal(shortLinkLabel({ media: "COPPER_PAIR", cables: 1, strands: 25, label: "V1" }), "25pr V1");
+});
+
+test("plans saved before SFP ports existed split 28-port switches into 24 + 4 SFP", () => {
+  const cleaned = cleanDesign({ floors: [{ id: "f" }], rooms: [{ id: "r", floorId: "f" }], racks: [{ id: "k", roomId: "r" }], devices: [{ id: "s", rackId: "k", category: "SWITCH", ports: 28 }, { id: "t", rackId: "k", category: "SWITCH", ports: 28, sfpPorts: 0 }] });
+  assert.deepEqual(cleaned.devices.map(item => [item.ports, item.sfpPorts]), [[24, 4], [28, 0]]);
+});
+
+const patchDesign = (patches = [], extra = {}) => cleanDesign({
+  floors: [{ id: "f" }], rooms: [{ id: "r", floorId: "f" }], racks: [{ id: "k", roomId: "r", heightU: 42 }, { id: "k2", roomId: "r" }],
+  devices: [
+    device("pp", 42, { rackId: "k", category: "PATCH", ports: 24, portLabels: { p1: "D-101 Lobby", p99: "bogus" } }),
+    device("sw", 40, { rackId: "k", category: "SWITCH", ports: 24, sfpPorts: 4 }),
+    device("core", 39, { rackId: "k", category: "SWITCH", ports: 0, sfpPorts: 24 }),
+    device("far", 42, { rackId: "k2", category: "SWITCH", ports: 24 }),
+  ],
+  patches, ...extra,
+});
+
+test("patches must use real, unused ports in the same rack", () => {
+  const design = patchDesign([
+    { id: "a", a: { deviceId: "pp", port: "p1" }, b: { deviceId: "sw", port: "p1" }, color: "BLUE" },
+    { id: "b", a: { deviceId: "pp", port: "p1" }, b: { deviceId: "sw", port: "p2" } },
+    { id: "c", a: { deviceId: "pp", port: "p30" }, b: { deviceId: "sw", port: "p3" } },
+    { id: "d", a: { deviceId: "pp", port: "p2" }, b: { deviceId: "far", port: "p1" } },
+    { id: "e", a: { deviceId: "sw", port: "s1" }, b: { deviceId: "core", port: "s1" }, color: "nope", lengthFt: "2" },
+  ]);
+  assert.deepEqual(design.patches.map(patch => patch.id), ["a", "e"]);
+  assert.equal(design.patches[1].color, "BLUE");
+  assert.equal(design.patches[1].lengthFt, 2);
+  assert.deepEqual(design.devices.find(item => item.id === "pp").portLabels, { p1: "D-101 Lobby" });
+  assert.equal(patchAt(design, { deviceId: "sw", port: "p1" }).id, "a");
+});
+
+test("auto-patch connects free ports in order and skips ones already used", () => {
+  const start = patchDesign([{ id: "a", a: { deviceId: "pp", port: "p1" }, b: { deviceId: "sw", port: "p5" } }]);
+  const { design, added } = autoPatch(start, "pp", "sw", "GREEN");
+  assert.equal(added, 23);
+  const pairs = design.patches.slice(1).map(patch => `${patch.a.port}>${patch.b.port}`);
+  assert.equal(pairs[0], "p2>p1");
+  assert.ok(!pairs.some(pair => pair.endsWith(">p5")));
+  assert.equal(autoPatch(design, "pp", "sw").added, 0, "nothing left to patch");
+  assert.equal(autoPatch(start, "sw", "core").added, 4, "switch SFP uplinks patch to core SFPs");
+  assert.equal(autoPatch(start, "pp", "far").added, 0, "never across racks");
+});
+
+test("removing ports or devices prunes their patches", () => {
+  const design = autoPatch(patchDesign(), "pp", "sw").design;
+  const fewer = prunePatches({ ...design, devices: design.devices.map(item => item.id === "pp" ? { ...item, ports: 12 } : item) });
+  assert.equal(fewer.patches.length, 12);
+  assert.equal(removeFromDesign(design, { rackId: "k" }).patches.length, 0);
+});
+
+test("faceplates place every port inside the device, without overlaps", () => {
+  for (const spec of [{ category: "PATCH", heightU: 1, ports: 24, sfpPorts: 0 }, { category: "PATCH", heightU: 2, ports: 48, sfpPorts: 0 }, { category: "SWITCH", heightU: 1, ports: 48, sfpPorts: 4 }, { category: "SWITCH", heightU: 1, ports: 0, sfpPorts: 24 }, { category: "FIBER", heightU: 1, ports: 24, sfpPorts: 0 }, { category: "ROUTER", heightU: 1, ports: 8, sfpPorts: 2 }, { category: "RECORDER", heightU: 2, ports: 4, sfpPorts: 0 }]) {
+    const { ports } = faceplate(spec);
+    assert.equal(ports.length, spec.ports + spec.sfpPorts, spec.category);
+    for (const port of ports) assert.ok(port.x >= 0 && port.x + port.w <= 1000 && port.y >= 0 && port.y + port.h <= spec.heightU * 100, `${spec.category} ${port.port} inside`);
+    for (let i = 0; i < ports.length; i++) for (let j = i + 1; j < ports.length; j++) {
+      const [p, q] = [ports[i], ports[j]];
+      assert.ok(p.x + p.w <= q.x || q.x + q.w <= p.x || p.y + p.h <= q.y || q.y + q.h <= p.y, `${spec.category} ${p.port}/${q.port} overlap`);
+    }
+  }
+  const sw = faceplate({ category: "SWITCH", heightU: 1, ports: 24, sfpPorts: 0 }).ports;
+  assert.ok(sw[1].y > sw[0].y && Math.abs(sw[1].x - sw[0].x) < 1, "switch port 2 sits under port 1");
+});
+
+test("cord lengths round up to stock sizes and grow with distance; schedule reads top-down", () => {
+  const near = estimateCordLength({ heightU: 42 }, { device: { positionU: 42, heightU: 1, category: "PATCH", ports: 24, sfpPorts: 0 }, port: "p1" }, { device: { positionU: 41, heightU: 1, category: "SWITCH", ports: 24, sfpPorts: 0 }, port: "p1" });
+  const far = estimateCordLength({ heightU: 42 }, { device: { positionU: 42, heightU: 1, category: "PATCH", ports: 24, sfpPorts: 0 }, port: "p1" }, { device: { positionU: 2, heightU: 1, category: "SWITCH", ports: 24, sfpPorts: 0 }, port: "p24" });
+  assert.equal(near, 2);
+  assert.ok(far > near && [1, 2, 3, 5, 7, 10, 14, 20, 25].includes(far));
+  const design = patchDesign([{ id: "x", a: { deviceId: "sw", port: "p2" }, b: { deviceId: "pp", port: "p1" }, color: "RED" }, { id: "y", a: { deviceId: "sw", port: "s1" }, b: { deviceId: "core", port: "s1" }, lengthFt: 1 }]);
+  const rows = patchSchedule(design);
+  assert.equal(rows[0].from, "pp · Port 1");
+  assert.equal(rows[0].fromLabel, "D-101 Lobby");
+  assert.equal(rows[0].type, "Cat6 patch cord");
+  assert.equal(rows[1].type, "SFP DAC cable");
+  assert.equal(rows[1].lengthFt, 1);
+  assert.equal(rows[1].estimated, false);
+  assert.deepEqual(cordList(design).map(row => [row.type, row.quantity]), [["Cat6 patch cord", 1], ["SFP DAC cable", 1]]);
+});
+
+test("auto-patch matches media: fiber LC to SFP, never copper into SFP", () => {
+  const design = cleanDesign({ floors: [{ id: "f" }], rooms: [{ id: "r", floorId: "f" }], racks: [{ id: "k", roomId: "r" }], devices: [
+    device("lc", 42, { rackId: "k", category: "FIBER", ports: 12 }), device("core", 41, { rackId: "k", category: "SWITCH", ports: 0, sfpPorts: 8 }), device("pp", 40, { rackId: "k", category: "PATCH", ports: 24 }),
+  ] });
+  const fiber = autoPatch(design, "lc", "core");
+  assert.equal(fiber.added, 8);
+  assert.ok(fiber.design.patches.every(patch => patch.a.port.startsWith("p") && patch.b.port.startsWith("s")));
+  assert.equal(autoPatch(design, "pp", "core").added, 0, "a copper panel cannot patch into SFP cages");
 });
