@@ -434,6 +434,26 @@
 :where(:root[data-theme="dark"]) .time-pay button[data-pay="DOUBLE"][aria-checked="true"]{background:#361815;color:#db5343}
 :where(:root[data-theme="dark"]) .pay-tag{background:#3b2c16;color:#e4c6a2}
 :where(:root[data-theme="dark"]) .pay-tag[data-pay="DOUBLE"]{background:#361815;color:#db5343}
+:where(:root[data-theme="dark"]) .network-file-icon{background:#153826;color:#ade7d5}
+:where(:root[data-theme="dark"]) .network-plan-add label.form-field>span{color:#a8b7c9}
+:where(:root[data-theme="dark"]) .network-plan-add input{border:1px solid #354c60}
+:where(:root[data-theme="dark"]) .network-save-state.dirty,:where(:root[data-theme="dark"]) .network-save-state.saving{color:#ff8e00}
+:where(:root[data-theme="dark"]) .network-view-tabs button{border:1px solid #31465a;background:#121921;color:#a8b7c9}
+:where(:root[data-theme="dark"]) .network-view-tabs button.active{background:#122131}
+:where(:root[data-theme="dark"]) .rack-list-room button{background:#121921}
+:where(:root[data-theme="dark"]) .rack-list-room button.active{background:#111e2d}
+:where(:root[data-theme="dark"]) .rack-fields label.form-field>span,:where(:root[data-theme="dark"]) .rack-device-form label.form-field>span{color:#a8b7c9}
+:where(:root[data-theme="dark"]) .rack-fields input,:where(:root[data-theme="dark"]) .rack-fields select,:where(:root[data-theme="dark"]) .rack-device-form input,:where(:root[data-theme="dark"]) .rack-device-form select,:where(:root[data-theme="dark"]) .rack-device-form textarea{border:1px solid #354c60;background:#121921}
+:where(:root[data-theme="dark"]) .rack-summary .rack-warn{color:#ff8e00}
+:where(:root[data-theme="dark"]) .rack-problems{background:#2e1d12;color:#d26f5d}
+:where(:root[data-theme="dark"]) .rack-device-readonly{color:#a8b7c9}
+:where(:root[data-theme="dark"]) .rack-face-toggle button{border:1px solid #31465a;background:#121921;color:#a8b7c9}
+:where(:root[data-theme="dark"]) .rack-face-toggle button.active{background:#122131}
+:where(:root[data-theme="dark"]) .rack-library button{background:#121921}
+:where(:root[data-theme="dark"]) .rack-library button:hover{background:#111e2d}
+:where(:root[data-theme="dark"]) .stacking-totals{color:#a8b7c9}
+:where(:root[data-theme="dark"]) .stacking-row input,:where(:root[data-theme="dark"]) .stacking-row select{border:1px solid #354c60;background:#121921}
+:where(:root[data-theme="dark"]) .backbone-table select,:where(:root[data-theme="dark"]) .backbone-table input{border:1px solid #31465a;background:#121921}
 @media (max-width:760px){
 :where(:root[data-theme="dark"]) .modal-actions{background:#121921}
 :where(:root[data-theme="dark"]) .mobile-library-navigation label{color:#92a3b2}

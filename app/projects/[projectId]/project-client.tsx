@@ -11,10 +11,11 @@ import { deviceTypes, systems } from "@/app/lib/device-catalog";
 import { PROPOSAL_STATUS_LABELS, daysSince, type ProposalSummary } from "@/app/lib/proposal-lifecycle";
 import { INSTALL_STATUS_LABELS, type InstallJob } from "@/app/lib/install-jobs";
 import { InstallPanel } from "./install-panel";
+import { NetworkPlansTab } from "./network-plans-tab";
 
 type ProjectPrint = { quotedHours?: number | null; id: string; name: string; fileName: string; mimeType: string; size: number; uploadedBy: string; createdAt: number; layoutJson?: string | null };
 import { buildDeviceReport, type ReportGrouping } from "@/app/lib/parts-report";
-type ProjectTab = "prints" | "install" | "reports" | "users";
+type ProjectTab = "prints" | "network" | "install" | "reports" | "users";
 
 type ProjectData = {
   project: { id: string; organizationId: string | null; name: string; siteName: string; address: string; companyName: string; status: "ACTIVE" | "STORED"; updatedAt: number; customer?: { id: string; name: string } | null };
@@ -34,6 +35,7 @@ export function ProjectClient({ projectId, initialTab = "prints" }: { projectId:
   const [editingDetails, setEditingDetails] = useState(false);
   const [detailsSaved, setDetailsSaved] = useState(false);
   const [activeTab, setActiveTab] = useState<ProjectTab>(initialTab);
+  const [networkPlanCount, setNetworkPlanCount] = useState<number | null>(null);
   const [reportGrouping, setReportGrouping] = useState<ReportGrouping>("print");
   const [exportingReport, setExportingReport] = useState(false);
   const [preparedReport, setPreparedReport] = useState<{ url: string; name: string } | null>(null);
@@ -280,6 +282,7 @@ export function ProjectClient({ projectId, initialTab = "prints" }: { projectId:
 
     <nav className="project-tabs" role="tablist" aria-label="Project sections">
       <button type="button" role="tab" aria-selected={activeTab === "prints"} className={activeTab === "prints" ? "active" : ""} onClick={() => setActiveTab("prints")}>Plans <span>{prints.length}</span></button>
+      <button type="button" role="tab" aria-selected={activeTab === "network"} className={activeTab === "network" ? "active" : ""} onClick={() => setActiveTab("network")}>Network <span>{networkPlanCount ?? "—"}</span></button>
       <button type="button" role="tab" aria-selected={activeTab === "install"} className={activeTab === "install" ? "active" : ""} onClick={() => { setActiveTab("install"); void load(); }}>Install <span>{data.installJob ? INSTALL_STATUS_LABELS[data.installJob.status] : "—"}</span></button>
       <button type="button" role="tab" aria-selected={activeTab === "reports"} className={activeTab === "reports" ? "active" : ""} onClick={() => { setActiveTab("reports"); setEstimateRefresh(value => value + 1); void load(); }}>Parts &amp; reports <span>{reportTotals.devices}</span></button>
       <button type="button" role="tab" aria-selected={activeTab === "users"} className={activeTab === "users" ? "active" : ""} onClick={() => setActiveTab("users")}>Team <span>{members.length}</span></button>
@@ -317,6 +320,7 @@ export function ProjectClient({ projectId, initialTab = "prints" }: { projectId:
       {activeTab === "reports" && <QuotedHoursReport projectId={projectId} prints={prints} editable={canEdit(role)} onSaved={(id, quotedHours, updatedAt) => setData(current => current ? { ...current, project: { ...current.project, updatedAt }, prints: current.prints.map(print => print.id === id ? { ...print, quotedHours } : print) } : current)} />}
       {activeTab === "reports" && <WireEstimateReport projectId={projectId} projectName={project.name} prints={prints} />}
 
+      {activeTab === "network" && <NetworkPlansTab projectId={projectId} onCount={setNetworkPlanCount} />}
       {activeTab === "install" && <InstallPanel key={data.installJob?.id || "none"} projectId={projectId} projectName={project.name} installJob={data.installJob ?? null} canManage={canEdit(role)} canUpdate={canUpdateDeviceStatus(role)} members={members} prints={prints} partRows={partRows} onJobChanged={(installJob) => setData(current => current ? { ...current, installJob } : current)} />}
       {activeTab === "users" && <section className="panel">
         <div className="panel-head"><div><h2>Team</h2></div>{canManageMembers(role) && <button className="action-button secondary" onClick={() => setShowMember(true)}>Add workspace user</button>}</div>

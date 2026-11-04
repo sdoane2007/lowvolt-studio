@@ -382,3 +382,14 @@ export const documentCounters = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.organizationId, table.kind, table.year] })],
 );
+
+export const networkPlans = sqliteTable("network_plans", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  designJson: text("design_json").notNull(),
+  createdBy: text("created_by").notNull().references(() => users.email),
+  createdAt: integer("created_at").notNull(),
+  updatedBy: text("updated_by").notNull().references(() => users.email),
+  updatedAt: integer("updated_at").notNull(),
+}, table => [index("idx_network_plans_project").on(table.projectId)]);

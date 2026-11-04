@@ -10,7 +10,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const { projectId } = await params;
   const query = await searchParams;
   const requestedTab = typeof query.tab === "string" ? query.tab : "";
-  const initialTab = requestedTab === "reports" || requestedTab === "users" || requestedTab === "install" ? requestedTab : "prints";
+  const initialTab = requestedTab === "reports" || requestedTab === "users" || requestedTab === "install" || requestedTab === "network" ? requestedTab : "prints";
   const user = await requireProductUser(`/projects/${projectId}`);
   return <main className="app-shell"><AppHeader user={user} /><ProjectClient projectId={projectId} initialTab={initialTab} /></main>;
 }
