@@ -202,3 +202,46 @@ test("auto-patch matches media: fiber LC to SFP, never copper into SFP", () => {
   assert.ok(fiber.design.patches.every(patch => patch.a.port.startsWith("p") && patch.b.port.startsWith("s")));
   assert.equal(autoPatch(design, "pp", "core").added, 0, "a copper panel cannot patch into SFP cages");
 });
+
+test("label ranges count up or down, keep prefixes and zero padding, and accept a bare end number", async () => {
+  const { expandLabelRange } = await import("../app/lib/network-design.ts");
+  assert.deepEqual(expandLabelRange("D-101", "D-104").labels, ["D-101", "D-102", "D-103", "D-104"]);
+  assert.deepEqual(expandLabelRange("PP1-08", "11").labels, ["PP1-08", "PP1-09", "PP1-10", "PP1-11"]);
+  assert.deepEqual(expandLabelRange("3", "1").labels, ["3", "2", "1"]);
+  assert.deepEqual(expandLabelRange("Cam 1A", "Cam 1C").labels, ["Cam 1A", "Cam 1B", "Cam 1C"]);
+  assert.deepEqual(expandLabelRange("D-1 (west)", "D-2 (west)").labels, ["D-1 (west)", "D-2 (west)"]);
+  assert.ok("error" in expandLabelRange("D-101", "X-120"));
+  assert.ok("error" in expandLabelRange("Lobby", "Hall"));
+  assert.ok("error" in expandLabelRange("1", "99999"));
+});
+
+test("range labels fill panels top-down, continue to the next panel, and can skip labeled ports", async () => {
+  const { expandLabelRange, fillPortLabels } = await import("../app/lib/network-design.ts");
+  const base = cleanDesign({ floors: [{ id: "f" }], rooms: [{ id: "r", floorId: "f" }], racks: [{ id: "k", roomId: "r" }], devices: [
+    device("pp2", 38, { rackId: "k", category: "PATCH", ports: 24 }), device("pp1", 42, { rackId: "k", category: "PATCH", ports: 24, portLabels: { p3: "keep" } }), device("sw", 41, { rackId: "k", ports: 24 }),
+  ] });
+  const labels = expandLabelRange("D-101", "D-130").labels;
+  const all = fillPortLabels(base, labels, { startDeviceId: "pp1", startPort: 1, continueToNext: true, overwrite: true });
+  const pp1 = all.design.devices.find(item => item.id === "pp1"), pp2 = all.design.devices.find(item => item.id === "pp2");
+  assert.equal(all.applied, 30);
+  assert.equal(pp1.portLabels.p1, "D-101");
+  assert.equal(pp1.portLabels.p24, "D-124");
+  assert.equal(pp2.portLabels.p1, "D-125");
+  assert.equal(pp2.portLabels.p6, "D-130");
+  assert.deepEqual(all.design.devices.find(item => item.id === "sw").portLabels, {}, "switches are not labeled");
+  const skip = fillPortLabels(base, expandLabelRange("1", "4").labels, { startDeviceId: "pp1", startPort: 1, continueToNext: false, overwrite: false });
+  assert.deepEqual(skip.design.devices.find(item => item.id === "pp1").portLabels, { p1: "1", p2: "2", p3: "keep", p4: "3", p5: "4" });
+  const one = fillPortLabels(base, labels, { startDeviceId: "pp1", startPort: 20, continueToNext: false, overwrite: true });
+  assert.equal(one.applied, 5);
+  assert.equal(one.leftover, 25);
+});
+
+test("6-inch cords survive cleaning and print as inches", async () => {
+  const { cordLength, CORD_CHOICES } = await import("../app/lib/network-design.ts");
+  const design = patchDesign([{ id: "x", a: { deviceId: "sw", port: "p2" }, b: { deviceId: "pp", port: "p1" }, lengthFt: 0.5 }]);
+  assert.equal(design.patches[0].lengthFt, 0.5);
+  assert.equal(cordLength(0.5), "6 in");
+  assert.equal(cordLength(3), "3 ft");
+  assert.ok(CORD_CHOICES.includes(0.5));
+  assert.equal(cordList(design)[0].lengthFt, 0.5);
+});

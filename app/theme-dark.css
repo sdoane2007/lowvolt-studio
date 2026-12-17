@@ -460,6 +460,7 @@
 :where(:root[data-theme="dark"]) .rd-autopatch{background:#111e2d}
 :where(:root[data-theme="dark"]) .rd-autopatch p{color:#a8b7c9}
 :where(:root[data-theme="dark"]) .rd-autopatch select{border:1px solid #354c60;background:#121921}
+:where(:root[data-theme="dark"]) .rd-range .rd-range-preview.error{color:#ff8a80}
 :where(:root[data-theme="dark"]) .rd-tips ul{color:#a8b7c9}
 :where(:root[data-theme="dark"]) .rd-schedule-table tbody tr:hover td{background:#111f2c}
 :where(:root[data-theme="dark"]) .rd-schedule-table tr.selected td{background:#132232}
