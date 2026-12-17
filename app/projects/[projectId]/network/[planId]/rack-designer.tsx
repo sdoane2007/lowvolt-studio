@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { DragEvent as ReactDragEvent, PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   CATEGORIES, FACE_UNIT, FACE_WIDTH, PATCH_COLORS, RACK_HEIGHTS, RACK_KINDS, RACK_LIBRARY, autoPatch, cordList, estimateCordLength, faceplate, findSlot, newId, patchAt, patchSchedule, placementProblem, portKey, portName, prunePatches, rackSummary, removeFromDesign, roomLabel,
   type Face, type LibraryItem, type NetworkDesign, type Patch, type PatchColor, type PortRef, type Rack, type RackDevice, type Room,
@@ -17,8 +17,6 @@ const WIDTH = RAIL * 2 + FACE_WIDTH + NOTE;
 /** Zoom relative to "fit the column width". */
 const ZOOMS = [1, 1.35, 1.75, 2.25];
 const BODY: Partial<Record<RackDevice["category"], string>> = { PATCH: "#1d2228", FIBER: "#2b2f36", MANAGER: "#15191e", SHELF: "#3a4048", BLANK: "#2f353c" };
-/** Generic gear plus real catalog models; drag-and-drop and placement look items up here by key. */
-const ALL_ITEMS: LibraryItem[] = [...RACK_LIBRARY, ...NETWORK_CATALOG];
 const categoryColor = (category: RackDevice["category"]) => CATEGORIES.find(item => item.id === category)!.color;
 const colorHex = (color: PatchColor) => PATCH_COLORS.find(item => item.id === color)!.hex;
 const units = (device: Pick<RackDevice, "positionU" | "heightU">) => device.heightU > 1 ? `U${device.positionU}–U${device.positionU + device.heightU - 1}` : `U${device.positionU}`;
@@ -40,6 +38,7 @@ export function RackDesigner({ design, canEdit, rackId, onSelectRack, update }: 
     return () => window.removeEventListener("keydown", clear);
   }, []);
 
+  const [preview, setPreview] = useState<{ positionU: number; heightU: number } | null>(null);
   function select(next: Selection) { setSelection(next); setMessage(""); }
   function addRack() {
     // The first rack on a plan gets a default floor and MDF so it has a home on the stacking plan.
@@ -63,7 +62,9 @@ export function RackDesigner({ design, canEdit, rackId, onSelectRack, update }: 
     if (!rack) return;
     const heightU = template?.heightU ?? 1, fullDepth = template?.fullDepth ?? false;
     const candidate = { id: "__new__", positionU: positionU ?? 0, heightU, face, fullDepth };
-    const slot = positionU != null && !placementProblem(rack, devices, candidate) ? positionU : findSlot(rack, devices, heightU, face, fullDepth);
+    const problem = positionU == null ? null : placementProblem(rack, devices, candidate);
+    if (problem) { setMessage(problem); return; }
+    const slot = positionU ?? findSlot(rack, devices, heightU, face, fullDepth);
     if (slot == null) { setMessage(`No ${heightU}U space is free on the ${face.toLowerCase()} of ${rack.name}.`); return; }
     const device: RackDevice = { id: newId(), rackId: rack.id, name: template?.name || "Custom device", category: template?.category || "OTHER", manufacturer: template?.manufacturer || "", model: template?.model || "", positionU: slot, heightU, face, fullDepth, ports: template?.ports ?? 0, sfpPorts: template?.sfpPorts ?? 0, portLabels: {}, powerWatts: template?.powerWatts ?? 0, poeBudgetWatts: template?.poeBudgetWatts ?? 0, weightLbs: template?.weightLbs ?? 0, notes: "" };
     update(current => ({ ...current, devices: [...current.devices, device] }));
@@ -97,7 +98,7 @@ export function RackDesigner({ design, canEdit, rackId, onSelectRack, update }: 
       </section>
       {canEdit && rack && <section className="panel rd-library">
         <div className="panel-head"><div><h2>Equipment</h2><p>Drag into the rack, or click to place in the highest open space.</p></div></div>
-        <Library onPlace={item => placeDevice(item)} />
+        <Library rack={rack} onPreview={setPreview} onPlace={placeDevice} />
       </section>}
     </aside>
 
@@ -129,7 +130,7 @@ export function RackDesigner({ design, canEdit, rackId, onSelectRack, update }: 
         </div>
         <RackFace rack={rack} devices={devices} patches={rackPatches} face={face} zoom={ZOOMS[zoom]} showCords={showCords} editable={canEdit} selection={selection}
           onSelectDevice={id => select({ kind: "device", id })} onClickPort={clickPort} onClear={() => select(null)}
-          onMove={(id, positionU) => setDevice(id, { positionU })} onDropItem={(key, positionU) => placeDevice(ALL_ITEMS.find(item => item.key === key) || null, positionU)} />
+          onMove={(id, positionU) => setDevice(id, { positionU })} preview={preview} />
       </section> : <div className="panel"><div className="panel-empty"><b>No rack selected</b>{canEdit ? <>Add a rack to start. A Level 1 MDF is created for the first rack; rename it on the stacking plan.<br /><button type="button" className="action-button" style={{ marginTop: 14 }} onClick={addRack}>＋ Add rack</button></> : "No racks have been designed for this plan yet."}</div></div>}
       {rack && <PatchSchedule design={design} rackId={rack.id} selectedId={selection?.kind === "patch" ? selection.id : ""} onSelect={id => select({ kind: "patch", id })} />}
     </div>
@@ -139,9 +140,9 @@ export function RackDesigner({ design, canEdit, rackId, onSelectRack, update }: 
   </div>;
 }
 
-function RackFace({ rack, devices, patches, face, zoom, showCords, editable, selection, onSelectDevice, onClickPort, onClear, onMove, onDropItem }: {
+function RackFace({ rack, devices, patches, face, zoom, showCords, editable, selection, onSelectDevice, onClickPort, onClear, onMove, preview }: {
   rack: Rack; devices: RackDevice[]; patches: Patch[]; face: Face; zoom: number; showCords: boolean; editable: boolean; selection: Selection;
-  onSelectDevice: (id: string) => void; onClickPort: (ref: PortRef) => void; onClear: () => void; onMove: (id: string, positionU: number) => boolean; onDropItem: (key: string, positionU: number) => void;
+  onSelectDevice: (id: string) => void; onClickPort: (ref: PortRef) => void; onClear: () => void; onMove: (id: string, positionU: number) => boolean; preview: { positionU: number; heightU: number } | null;
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -156,11 +157,9 @@ function RackFace({ rack, devices, patches, face, zoom, showCords, editable, sel
   }, []);
   const scale = fitWidth * zoom / WIDTH;
   const [drag, setDrag] = useState<{ id: string; startY: number; startU: number; positionU: number } | null>(null);
-  const [dropU, setDropU] = useState<number | null>(null);
   const height = rack.heightU * FACE_UNIT + PAD * 2;
   const top = (positionU: number, heightU: number) => PAD + (rack.heightU - (positionU + heightU - 1)) * FACE_UNIT;
   const toSvgY = (clientY: number) => { const matrix = svgRef.current!.getScreenCTM()!; return (clientY - matrix.f) / matrix.d; };
-  const unitAt = (clientY: number) => Math.max(1, Math.min(rack.heightU, rack.heightU - Math.floor((toSvgY(clientY) - PAD) / FACE_UNIT)));
   const visible = devices.filter(device => device.face === face || device.fullDepth);
   const own = (device: RackDevice) => device.face === face;
   const byId = new Map(devices.map(device => [device.id, device]));
@@ -187,19 +186,9 @@ function RackFace({ rack, devices, patches, face, zoom, showCords, editable, sel
     if (positionU !== drag.positionU) setDrag({ ...drag, positionU });
   }
   function end() { if (drag && drag.positionU !== drag.startU) onMove(drag.id, drag.positionU); setDrag(null); }
-  function dragOver(event: ReactDragEvent<SVGSVGElement>) { if (!editable || !event.dataTransfer.types.includes("application/x-rack-item")) return; event.preventDefault(); setDropU(unitAt(event.clientY)); }
-  function drop(event: ReactDragEvent<SVGSVGElement>) {
-    const key = event.dataTransfer.getData("application/x-rack-item");
-    setDropU(null);
-    if (!key) return;
-    event.preventDefault();
-    const item = ALL_ITEMS.find(entry => entry.key === key);
-    // Drop point is the top of the device, like hanging it from that U.
-    onDropItem(key, Math.max(1, unitAt(event.clientY) - (item?.heightU ?? 1) + 1));
-  }
 
   return <div className="rd-face-scroll" ref={scrollRef}>
-    <svg ref={svgRef} className="rd-face" viewBox={`0 0 ${WIDTH} ${height}`} width={WIDTH * scale} height={height * scale} onPointerDown={onClear} onDragOver={dragOver} onDragLeave={() => setDropU(null)} onDrop={drop} role="img" aria-label={`${rack.name} ${face.toLowerCase()} view`}>
+    <svg ref={svgRef} className="rd-face" viewBox={`0 0 ${WIDTH} ${height}`} width={WIDTH * scale} height={height * scale} onPointerDown={onClear} role="img" aria-label={`${rack.name} ${face.toLowerCase()} view`}>
       <rect className="rd-rack-frame" x={0} y={0} width={RAIL * 2 + FACE_WIDTH} height={height} rx={10} />
       <rect className="rd-rack-opening" x={RAIL} y={PAD} width={FACE_WIDTH} height={rack.heightU * FACE_UNIT} />
       {Array.from({ length: rack.heightU }, (_, index) => { const unit = rack.heightU - index, y = PAD + index * FACE_UNIT; return <g key={unit}>
@@ -207,7 +196,7 @@ function RackFace({ rack, devices, patches, face, zoom, showCords, editable, sel
         {[0.2, 0.5, 0.8].map(position => <g key={position}><rect className="rd-hole" x={RAIL / 2 - 7} y={y + FACE_UNIT * position - 7} width={14} height={14} rx={2} /><rect className="rd-hole" x={RAIL + FACE_WIDTH + RAIL / 2 - 7} y={y + FACE_UNIT * position - 7} width={14} height={14} rx={2} /></g>)}
         <text className="rd-u-label" x={RAIL / 2} y={y + FACE_UNIT / 2 + 9} textAnchor="middle">{unit}</text>
       </g>; })}
-      {dropU != null && <rect className="rd-drop" x={RAIL} y={top(dropU, 1)} width={FACE_WIDTH} height={FACE_UNIT} />}
+      {preview && <rect className="rd-drop" x={RAIL} y={top(preview.positionU, preview.heightU)} width={FACE_WIDTH} height={preview.heightU * FACE_UNIT} pointerEvents="none" />}
       {visible.map(device => {
         const positionU = drag?.id === device.id ? drag.positionU : device.positionU;
         const y = top(positionU, device.heightU), h = device.heightU * FACE_UNIT;
@@ -369,14 +358,52 @@ function PatchSchedule({ design, rackId, selectedId, onSelect }: { design: Netwo
   </section>;
 }
 
-function Library({ onPlace }: { onPlace: (item: LibraryItem) => void }) {
+function Library({ rack, onPreview, onPlace }: {
+  rack: Rack | null | undefined;
+  onPreview: (value: { positionU: number; heightU: number } | null) => void;
+  onPlace: (item: LibraryItem, positionU?: number) => void;
+}) {
+  const gesture = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
+  const suppressClick = useRef(false);
+  function track(event: ReactPointerEvent<HTMLButtonElement>, item: LibraryItem, finish: boolean) {
+    const start = gesture.current;
+    if (!start || start.id !== event.pointerId) return;
+    const { clientX: x, clientY: y } = event;
+    if (Math.hypot(x - start.x, y - start.y) >= 5) start.moved = true;
+    if (finish) gesture.current = null;
+    if (!start.moved) return;
+    suppressClick.current = true;
+    const svg = document.elementFromPoint(x, y)?.closest<SVGSVGElement>("svg.rd-face");
+    const matrix = svg?.getScreenCTM();
+    if (!rack || !svg || !matrix || !event.currentTarget.closest(".rack-designer")?.contains(svg)) {
+      onPreview(null);
+      return;
+    }
+    const row = Math.floor(((y - matrix.f) / matrix.d - PAD) / FACE_UNIT);
+    const topU = Math.max(1, Math.min(rack.heightU, rack.heightU - row));
+    const positionU = Math.max(1, topU - item.heightU + 1);
+    onPreview(finish ? null : { positionU, heightU: item.heightU });
+    if (finish) onPlace(item, positionU);
+  }
   const [query, setQuery] = useState("");
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = (item: LibraryItem) => terms.every(term => [item.name, item.manufacturer || "", item.model || "", CATEGORIES.find(entry => entry.id === item.category)!.label].some(value => value.toLowerCase().includes(term)));
   const groups: { name: string; items: LibraryItem[] }[] = [{ name: "Generic", items: RACK_LIBRARY }, ...CATALOG_MANUFACTURERS.map(name => ({ name, items: NETWORK_CATALOG.filter(item => item.manufacturer === name) }))];
   const row = (item: LibraryItem) => {
     const photo = (item as Partial<CatalogDevice>).photo;
-    return <button type="button" key={item.key} draggable title={item.model ? `${item.manufacturer} ${item.model}` : item.name} onDragStart={event => { event.dataTransfer.setData("application/x-rack-item", item.key); event.dataTransfer.effectAllowed = "copy"; }} onClick={() => onPlace(item)}>
+    return <button type="button" key={item.key} draggable={false} style={{ touchAction: 'none', userSelect: 'none' }} title={item.model ? `${item.manufacturer} ${item.model}` : item.name}
+      onPointerDown={event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        suppressClick.current = false;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+      }}
+      onPointerMove={event => track(event, item, false)}
+      onPointerUp={event => track(event, item, true)}
+      onLostPointerCapture={event => {
+        if (gesture.current?.id === event.pointerId) { gesture.current = null; onPreview(null); }
+      }}
+      onClick={event => { if (!event.detail || !suppressClick.current) onPlace(item); }}>
       {photo ? <Image className="rd-thumb" src={photo} alt="" width={40} height={40} unoptimized draggable={false} /> : <i style={{ background: categoryColor(item.category) }} />}
       <span>{item.name}{item.model && <small>{item.manufacturer} {item.model}</small>}</span><em>{item.heightU}U</em>
     </button>;
@@ -384,6 +411,6 @@ function Library({ onPlace }: { onPlace: (item: LibraryItem) => void }) {
   return <div className="rd-library-body">
     <label className="search-box rd-library-search"><input type="search" placeholder="Search make, model, or type…" value={query} onChange={event => setQuery(event.target.value)} aria-label="Search equipment" /></label>
     {terms.length ? <div className="rack-library">{groups.flatMap(group => group.items.filter(matches)).map(row)}{!groups.some(group => group.items.some(matches)) && <p className="rack-empty">No matching equipment.</p>}</div>
-      : groups.map(group => <details key={group.name} open={group.name === "Generic"}><summary>{group.name} <span>{group.items.length}</span></summary><div className="rack-library">{group.items.map(row)}{group.name === "Generic" && <button type="button" onClick={() => onPlace({ key: "custom", group: "Generic", name: "Custom device", category: "OTHER", heightU: 1, fullDepth: false, ports: 0, sfpPorts: 0, powerWatts: 0, poeBudgetWatts: 0, weightLbs: 0 })}><i style={{ background: categoryColor("OTHER") }} /><span>Custom device</span><em>1U</em></button>}</div></details>)}
+      : groups.map(group => <details key={group.name} open={group.name === "Generic"}><summary>{group.name} <span>{group.items.length}</span></summary><div className="rack-library">{group.items.map(row)}{group.name === "Generic" && row({ key: "custom", group: "Generic", name: "Custom device", category: "OTHER", heightU: 1, fullDepth: false, ports: 0, sfpPorts: 0, powerWatts: 0, poeBudgetWatts: 0, weightLbs: 0 })}</div></details>)}
   </div>;
 }
