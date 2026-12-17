@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
-  CATEGORIES, FACE_UNIT, FACE_WIDTH, PATCH_COLORS, RACK_HEIGHTS, RACK_KINDS, RACK_LIBRARY, autoPatch, cordList, estimateCordLength, faceplate, findSlot, newId, patchAt, patchSchedule, placementProblem, portKey, portName, prunePatches, rackSummary, removeFromDesign, roomLabel,
+  CATEGORIES, CORD_CHOICES, FACE_UNIT, FACE_WIDTH, PATCH_COLORS, RACK_HEIGHTS, RACK_KINDS, RACK_LIBRARY, autoPatch, cordLength, cordList, estimateCordLength, expandLabelRange, faceplate, fillPortLabels, findSlot, labelOrder, newId, patchAt, patchSchedule, placementProblem, portKey, portName, prunePatches, rackSummary, removeFromDesign, roomLabel,
   type Face, type LibraryItem, type NetworkDesign, type Patch, type PatchColor, type PortRef, type Rack, type RackDevice, type Room,
 } from "@/app/lib/network-design";
 import { CATALOG_MANUFACTURERS, FINISHES, NETWORK_CATALOG, RACK_CATALOG, findCatalogDevice, findCatalogRack, wordmark, type CatalogDevice } from "@/app/lib/network-catalog";
@@ -251,6 +251,7 @@ function Inspector({ design, rack, devices, selection, canEdit, onClose, onSelec
 }) {
   const [target, setTarget] = useState("");
   const [color, setColor] = useState<PatchColor>("BLUE");
+  const [length, setLength] = useState("");
   const head = (title: string, subtitle: string) => <div className="panel-head"><div><h2>{title}</h2><p>{subtitle}</p></div><button type="button" className="icon-button" aria-label="Close" onClick={onClose}>×</button></div>;
 
   if (selection?.kind === "port") {
@@ -271,11 +272,11 @@ function Inspector({ design, rack, devices, selection, canEdit, onClose, onSelec
     if (!a || !b) return null;
     const estimate = estimateCordLength(rack, { device: a, port: patch.a.port }, { device: b, port: patch.b.port });
     const end = (device: RackDevice, ref: PortRef) => <div className="rd-end"><b>{device.name}</b><span>{portName(ref.port)}</span><input value={device.portLabels[ref.port] || ""} disabled={!canEdit} maxLength={60} placeholder="Port label" aria-label={`Label for ${device.name} ${portName(ref.port)}`} onChange={event => setPortLabel(ref, event.target.value)} /></div>;
-    return <section className="panel">{head("Patch cord", `${patch.lengthFt ?? estimate} ft${patch.lengthFt == null ? " (estimated)" : ""}`)}
+    return <section className="panel">{head("Patch cord", `${cordLength(patch.lengthFt ?? estimate)}${patch.lengthFt == null ? " (estimated)" : ""}`)}
       <div className="rack-device-form">
         <div className="rd-ends full">{end(a, patch.a)}<span className="rd-arrow">↔</span>{end(b, patch.b)}</div>
         <div className="full"><span className="rd-field-label">Color</span><div className="rd-swatches">{PATCH_COLORS.map(item => <button type="button" key={item.id} disabled={!canEdit} className={patch.color === item.id ? "active" : ""} style={{ background: item.hex }} aria-label={item.label} title={item.label} onClick={() => setPatch(patch.id, { color: item.id })} />)}</div></div>
-        <label className="form-field"><span>Length</span><select value={patch.lengthFt ?? ""} disabled={!canEdit} onChange={event => setPatch(patch.id, { lengthFt: event.target.value ? Number(event.target.value) : null })}><option value="">Auto ({estimate} ft)</option>{[1, 2, 3, 5, 7, 10, 14, 20, 25].map(length => <option key={length} value={length}>{length} ft</option>)}</select></label>
+        <label className="form-field"><span>Length</span><select value={patch.lengthFt ?? ""} disabled={!canEdit} onChange={event => setPatch(patch.id, { lengthFt: event.target.value ? Number(event.target.value) : null })}><option value="">Auto ({cordLength(estimate)})</option>{CORD_CHOICES.map(length => <option key={length} value={length}>{cordLength(length)}</option>)}</select></label>
         <label className="form-field"><span>Cord label</span><input value={patch.label} disabled={!canEdit} maxLength={60} onChange={event => setPatch(patch.id, { label: event.target.value })} /></label>
         {canEdit && <div className="rack-device-actions full"><button type="button" className="danger-link" onClick={() => { update(current => ({ ...current, patches: current.patches.filter(item => item.id !== patch.id) })); onClose(); }}>Remove patch cord</button></div>}
       </div>
@@ -315,8 +316,10 @@ function Inspector({ design, rack, devices, selection, canEdit, onClose, onSelec
           <p>Connect this device&apos;s free ports, in order, to another device&apos;s free ports ({used} of {selected.ports + selected.sfpPorts} already patched).</p>
           <div className="proposal-inline"><select aria-label="Auto-patch to" value={target} onChange={event => setTarget(event.target.value)}><option value="">Patch to…</option>{targets.map(item => <option key={item.id} value={item.id}>{item.name} ({units(item)})</option>)}</select>
             <select aria-label="Cord color" value={color} onChange={event => setColor(event.target.value as PatchColor)}>{PATCH_COLORS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
-            <button type="button" className="action-button secondary" disabled={!target} onClick={() => { const result = autoPatch(design, selected.id, target, color); if (!result.added) { setMessage("No matching free ports to connect (copper to copper, fiber to SFP)."); return; } update(() => result.design); setMessage(""); onSelect({ kind: "device", id: selected.id }); }}>Patch</button></div>
+            <select aria-label="Cord length" value={length} onChange={event => setLength(event.target.value)}><option value="">Auto length</option>{CORD_CHOICES.map(item => <option key={item} value={item}>{cordLength(item)}</option>)}</select>
+            <button type="button" className="action-button secondary" disabled={!target} onClick={() => { const result = autoPatch(design, selected.id, target, color, length ? Number(length) : null); if (!result.added) { setMessage("No matching free ports to connect (copper to copper, fiber to SFP)."); return; } update(() => result.design); setMessage(""); onSelect({ kind: "device", id: selected.id }); }}>Patch</button></div>
         </div>}
+        {selected.ports > 0 && <RangeLabeler design={design} rack={rack} deviceId={selected.id} update={update} key={selected.id} />}
         {selected.ports > 0 && <details className="rd-labels full"><summary>Port labels ({labeled} of {selected.ports})</summary><div>{Array.from({ length: selected.ports }, (_, index) => `p${index + 1}`).map(port => <label key={port}><span>{port.slice(1)}</span><input value={selected.portLabels[port] || ""} maxLength={60} onChange={event => setPortLabel({ deviceId: selected.id, port }, event.target.value)} /></label>)}</div></details>}
         <div className="rack-device-actions full">
           <button type="button" className="print-duplicate" onClick={() => setDevice(selected.id, { positionU: selected.positionU + 1 })}>Up 1U</button>
@@ -330,7 +333,51 @@ function Inspector({ design, rack, devices, selection, canEdit, onClose, onSelec
 
   return <section className="panel rd-tips"><div className="panel-head"><div><h2>Rack layout</h2><p>Select equipment, a port, or a patch cord.</p></div></div>
     <ul><li><b>Add gear:</b> drag it from Equipment into the rack, or click it.</li><li><b>Move gear:</b> drag it up or down.</li><li><b>Patch:</b> click a port, then the port it connects to. Colored outlines show patched ports.</li><li><b>Auto-patch:</b> select a patch panel and use “Patch to…” to connect it to a switch port by port.</li><li><b>Label ports</b> with drop IDs so the schedule reads like your labels.</li></ul>
+    {canEdit && labelOrder(design, rack.id).length > 0 && <div className="rack-device-form"><RangeLabeler design={design} rack={rack} update={update} /></div>}
   </section>;
+}
+
+/** Labels a run of ports from a start and end label (D-101 → D-148), carrying on to the next patch panels down the rack. */
+function RangeLabeler({ design, rack, deviceId, update }: { design: NetworkDesign; rack: Rack; deviceId?: string; update: Update }) {
+  const panels = labelOrder(design, rack.id);
+  const [pickedId, setPickedId] = useState(panels[0]?.id || "");
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const [startPort, setStartPort] = useState(1);
+  const [continueToNext, setContinueToNext] = useState(true);
+  const [overwrite, setOverwrite] = useState(true);
+  const [done, setDone] = useState("");
+  const device = design.devices.find(item => item.id === (deviceId || pickedId)) || panels[0];
+  if (!device) return null;
+  const others = panels.some(item => item.id !== device.id);
+  const range = start.trim() ? expandLabelRange(start, end) : null;
+  const options = { startDeviceId: device.id, startPort, continueToNext: continueToNext && others, overwrite };
+  const result = range && "labels" in range ? fillPortLabels(design, range.labels, options) : null;
+  const where = (ref: PortRef) => `${design.devices.find(item => item.id === ref.deviceId)?.name} port ${ref.port.slice(1)}`;
+  const preview = !range ? "" : "error" in range ? range.error : !result?.applied ? "No open ports to label from here." : `${result.applied} label${result.applied === 1 ? "" : "s"}: ${where(result.first!)} → ${where(result.last!)}${result.devices.length > 1 ? ` (${result.devices.length} panels)` : ""}.${result.leftover ? ` ${result.leftover} won't fit; add a panel or shorten the range.` : ""}`;
+  function apply() {
+    if (!range || !("labels" in range)) return;
+    const labels = range.labels;
+    update(current => fillPortLabels(current, labels, options).design);
+    setDone(`Labeled ${result?.applied ?? 0} ports.`);
+    setStart(""); setEnd("");
+  }
+  return <div className="rd-autopatch rd-range full">
+    <span className="rd-field-label">{deviceId ? "Label a range" : "Label patch panels"}</span>
+    <p>Enter the first and last label, e.g. <b>D-101</b> to <b>D-148</b>. Ports fill in order{others ? ", top of the rack down, onto the next panel when one is full" : ""}.</p>
+    <div className="rd-range-grid">
+      {!deviceId && <label className="form-field full"><span>Start on panel</span><select value={device.id} onChange={event => { setPickedId(event.target.value); setStartPort(1); }}>{panels.map(item => <option key={item.id} value={item.id}>{item.name} ({units(item)})</option>)}</select></label>}
+      <label className="form-field"><span>Start label</span><input value={start} maxLength={60} placeholder="D-101" onChange={event => { setStart(event.target.value); setDone(""); }} /></label>
+      <label className="form-field"><span>End label</span><input value={end} maxLength={60} placeholder="D-148" onChange={event => { setEnd(event.target.value); setDone(""); }} /></label>
+      <label className="form-field"><span>First port</span><input type="number" min={1} max={device.ports} value={startPort} onChange={event => setStartPort(Math.max(1, Math.min(device.ports, Math.round(Number(event.target.value)) || 1)))} /></label>
+      <div className="rd-range-checks">
+        {others && <label className="price-book-check"><input type="checkbox" checked={continueToNext} onChange={event => setContinueToNext(event.target.checked)} /> Continue to next panels</label>}
+        <label className="price-book-check"><input type="checkbox" checked={overwrite} onChange={event => setOverwrite(event.target.checked)} /> Replace existing labels</label>
+      </div>
+    </div>
+    {(preview || done) && <p className={`rd-range-preview${range && "error" in range ? " error" : ""}`} role="status">{preview || done}</p>}
+    <button type="button" className="action-button secondary" disabled={!result?.applied} onClick={apply}>Apply labels</button>
+  </div>;
 }
 
 function PatchSchedule({ design, rackId, selectedId, onSelect }: { design: NetworkDesign; rackId: string; selectedId: string; onSelect: (id: string) => void }) {
@@ -345,14 +392,14 @@ function PatchSchedule({ design, rackId, selectedId, onSelect }: { design: Netwo
   }
   if (!rows.length) return null;
   return <section className="panel rd-schedule">
-    <div className="panel-head"><div><h2>Patch schedule</h2><p>{rows.length} cords · {cords.map(cord => `${cord.quantity}× ${cord.lengthFt} ft ${PATCH_COLORS.find(item => item.id === cord.color)!.label.toLowerCase()} ${cord.type.toLowerCase()}`).join(" · ")}</p></div><button type="button" className="action-button secondary" onClick={exportCsv}>↓ CSV</button></div>
+    <div className="panel-head"><div><h2>Patch schedule</h2><p>{rows.length} cords · {cords.map(cord => `${cord.quantity}× ${cordLength(cord.lengthFt)} ${PATCH_COLORS.find(item => item.id === cord.color)!.label.toLowerCase()} ${cord.type.toLowerCase()}`).join(" · ")}</p></div><button type="button" className="action-button secondary" onClick={exportCsv}>↓ CSV</button></div>
     <div className="report-table-wrap"><table className="report-table rd-schedule-table"><thead><tr><th>#</th><th>From</th><th>To</th><th>Cord</th><th className="numeric">Length</th></tr></thead><tbody>
       {rows.map((row, index) => <tr key={row.patch.id} className={row.patch.id === selectedId ? "selected" : ""} onClick={() => onSelect(row.patch.id)}>
         <td>{index + 1}</td>
         <td>{row.from}{row.fromLabel && <small>{row.fromLabel}</small>}</td>
         <td>{row.to}{row.toLabel && <small>{row.toLabel}</small>}</td>
         <td><i className="rd-swatch" style={{ background: colorHex(row.patch.color) }} />{row.type}{row.patch.label && <small>{row.patch.label}</small>}</td>
-        <td className="numeric">{row.lengthFt} ft{row.estimated && <small>est.</small>}</td>
+        <td className="numeric">{cordLength(row.lengthFt)}{row.estimated && <small>est.</small>}</td>
       </tr>)}
     </tbody></table></div>
   </section>;

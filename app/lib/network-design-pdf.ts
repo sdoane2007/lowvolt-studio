@@ -1,6 +1,6 @@
 // Printable network plan: stacking plan, one page per rack (front and rear elevations), and an equipment list.
 import { FINISHES, findCatalogDevice, wordmark } from "./network-catalog";
-import { CATEGORIES, FACE_UNIT, FACE_WIDTH, MEDIA, PATCH_COLORS, RACK_KINDS, backboneTotals, cordList, faceplate, linkLabel, patchSchedule, portKey, rackBillOfMaterials, rackSummary, roomLabel, stackingLayout, type NetworkDesign } from "./network-design";
+import { CATEGORIES, FACE_UNIT, FACE_WIDTH, MEDIA, PATCH_COLORS, RACK_KINDS, backboneTotals, cordLength, cordList, faceplate, linkLabel, patchSchedule, portKey, rackBillOfMaterials, rackSummary, roomLabel, stackingLayout, type NetworkDesign } from "./network-design";
 
 type Rgb = [number, number, number];
 const hex = (value: string): Rgb => [parseInt(value.slice(1, 3), 16), parseInt(value.slice(3, 5), 16), parseInt(value.slice(5, 7), 16)];
@@ -147,7 +147,7 @@ export async function buildNetworkDesignPdf(design: NetworkDesign, projectName: 
       if (rowY + rowHeight > height - margin) { pdf.addPage("letter", "portrait"); rowY = margin + 10; tableHeader(); }
       setText(8.5); pdf.text(String(index + 1), margin, rowY); pdf.text(fit(row.from, 170), margin + 24, rowY); pdf.text(fit(row.to, 170), margin + 200, rowY);
       pdf.setFillColor(...hex(PATCH_COLORS.find(item => item.id === row.patch.color)!.hex)); pdf.setDrawColor(...MUTED); pdf.circle(margin + 380, rowY - 3, 3, "FD");
-      pdf.text(fit(row.type, width - margin - 420 - 50), margin + 388, rowY); pdf.text(`${row.lengthFt} ft${row.estimated ? " (est.)" : ""}`, width - margin, rowY, { align: "right" });
+      pdf.text(fit(row.type, width - margin - 420 - 50), margin + 388, rowY); pdf.text(`${cordLength(row.lengthFt)}${row.estimated ? " (est.)" : ""}`, width - margin, rowY, { align: "right" });
       setText(7.5, "normal", MUTED);
       if (row.fromLabel) pdf.text(fit(row.fromLabel, 170), margin + 24, rowY + 9);
       if (row.toLabel) pdf.text(fit(row.toLabel, 170), margin + 200, rowY + 9);
@@ -174,7 +174,7 @@ export async function buildNetworkDesignPdf(design: NetworkDesign, projectName: 
       rowY += 10; setText(10, "bold"); pdf.text("Patch cords", margin, rowY); rowY += 14;
       for (const cord of cords) {
         if (rowY > height - margin) { pdf.addPage("letter", "portrait"); rowY = margin + 10; }
-        setText(9); pdf.text(String(cord.quantity), margin, rowY); pdf.text(`${cord.type}, ${cord.lengthFt} ft, ${PATCH_COLORS.find(item => item.id === cord.color)!.label.toLowerCase()}`, margin + 40, rowY);
+        setText(9); pdf.text(String(cord.quantity), margin, rowY); pdf.text(`${cord.type}, ${cordLength(cord.lengthFt)}, ${PATCH_COLORS.find(item => item.id === cord.color)!.label.toLowerCase()}`, margin + 40, rowY);
         rowY += 13;
       }
     }

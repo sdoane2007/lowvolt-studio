@@ -49,6 +49,10 @@ export const PATCH_COLORS: { id: PatchColor; label: string; hex: string }[] = [
 ];
 /** Stock patch cord lengths in feet; estimates round up to the next one. */
 export const CORD_LENGTHS = [1, 2, 3, 5, 7, 10, 14, 20, 25];
+/** Lengths a cord can be set to by hand, including 6" (0.5 ft) jumpers for a panel stacked right on a switch. */
+export const CORD_CHOICES = [0.5, ...CORD_LENGTHS];
+/** "6 in" for a 6" cord, "3 ft" otherwise. */
+export const cordLength = (feet: number) => feet < 1 ? `${Math.round(feet * 12)} in` : `${feet} ft`;
 
 export const ROOM_KINDS: { id: RoomKind; label: string }[] = [{ id: "MDF", label: "MDF" }, { id: "IDF", label: "IDF" }, { id: "DEMARC", label: "Demarc / entrance" }, { id: "OTHER", label: "Other" }];
 export const RACK_KINDS: { id: RackKind; label: string }[] = [{ id: "FOUR_POST", label: "4-post open rack" }, { id: "TWO_POST", label: "2-post relay rack" }, { id: "CABINET", label: "Enclosed cabinet" }, { id: "WALL", label: "Wall-mount rack" }];
@@ -168,7 +172,7 @@ function validPatches(devices: RackDevice[], raw: Record<string, unknown>[]): Pa
     const patchId = id(item.id), a = ref(item.a), b = ref(item.b);
     if (!patchId || !a || !b || seen.has(patchId) || portKey(a) === portKey(b) || byId.get(a.deviceId)!.rackId !== byId.get(b.deviceId)!.rackId || used.has(portKey(a)) || used.has(portKey(b))) continue;
     seen.add(patchId); used.add(portKey(a)); used.add(portKey(b));
-    const length = item.lengthFt == null || item.lengthFt === "" ? null : integer(item.lengthFt, 1, 100, 3);
+    const length = item.lengthFt == null || item.lengthFt === "" ? null : Number(item.lengthFt) === 0.5 ? 0.5 : integer(item.lengthFt, 1, 100, 3);
     patches.push({ id: patchId, a, b, color: oneOf(item.color, PATCH_COLORS, "BLUE"), lengthFt: length, label: text(item.label, 60) });
   }
   return patches;
@@ -184,7 +188,7 @@ export function patchAt(design: Pick<NetworkDesign, "patches">, ref: PortRef) {
 }
 
 /** Connects the free ports of one device to the free ports of another in order: panel port 1 to switch port 1, and so on. */
-export function autoPatch(design: NetworkDesign, fromId: string, toId: string, color: PatchColor = "BLUE"): { design: NetworkDesign; added: number } {
+export function autoPatch(design: NetworkDesign, fromId: string, toId: string, color: PatchColor = "BLUE", lengthFt: number | null = null): { design: NetworkDesign; added: number } {
   const from = design.devices.find(device => device.id === fromId), to = design.devices.find(device => device.id === toId);
   if (!from || !to || from.id === to.id || from.rackId !== to.rackId) return { design, added: 0 };
   const used = new Set(design.patches.flatMap(patch => [portKey(patch.a), portKey(patch.b)]));
@@ -195,8 +199,87 @@ export function autoPatch(design: NetworkDesign, fromId: string, toId: string, c
   const ports = (device: RackDevice) => { const prefix = side(device); return free(device, prefix, prefix === "p" ? device.ports : device.sfpPorts); };
   const fromPorts = ports(from), toPorts = ports(to);
   const count = Math.min(fromPorts.length, toPorts.length);
-  const added: Patch[] = Array.from({ length: count }, (_, index) => ({ id: newId(), a: { deviceId: from.id, port: fromPorts[index] }, b: { deviceId: to.id, port: toPorts[index] }, color, lengthFt: null, label: "" }));
+  const added: Patch[] = Array.from({ length: count }, (_, index) => ({ id: newId(), a: { deviceId: from.id, port: fromPorts[index] }, b: { deviceId: to.id, port: toPorts[index] }, color, lengthFt, label: "" }));
   return { design: { ...design, patches: [...design.patches, ...added] }, added: count };
+}
+
+// ---------- Range labeling ----------
+
+const MAX_RANGE = 2000;
+
+/** Expands a start and end label into every label between them: "D-101" to "D-124", "1" to "48", "PP1-01" to "PP1-24", or "A" to "H".
+ * The last number in the start label counts up (or down) to the end; text around it is kept and zero padding follows the start.
+ * The end can be the full label or just its number ("D-101" to "124"). */
+export function expandLabelRange(start: string, end: string): { labels: string[] } | { error: string } {
+  const from = start.trim(), to = end.trim();
+  if (!from) return { error: "Enter a start label." };
+  if (!to) return { labels: [from.slice(0, 60)] };
+  // Letter ranges: "Cam 1A" to "Cam 1H" (or to just "H") count the last letter when everything before it matches.
+  const lettered = /^(.*?)([A-Za-z])$/;
+  const la = lettered.exec(from), lb = lettered.exec(to);
+  if (la && lb && (lb[1] === la[1] || !lb[1]) && (la[2] === la[2].toUpperCase()) === (lb[2] === lb[2].toUpperCase())) {
+    const first = la[2].charCodeAt(0), last = lb[2].charCodeAt(0), step = last >= first ? 1 : -1;
+    return { labels: Array.from({ length: Math.abs(last - first) + 1 }, (_, index) => `${la[1]}${String.fromCharCode(first + index * step)}`.slice(0, 60)) };
+  }
+  const numbered = /^(.*?)(\d+)(\D*)$/;
+  const a = numbered.exec(from);
+  if (a) {
+    const b = numbered.exec(to);
+    if (!b || (b[1] || b[3]) && (b[1] !== a[1] || b[3] !== a[3])) return { error: `The end should look like the start, e.g. ${from} to ${a[1]}${String(Number(a[2]) + 23).padStart(a[2].length, "0")}${a[3]}.` };
+    const first = Number(a[2]), last = Number(b[2]), step = last >= first ? 1 : -1, count = Math.abs(last - first) + 1;
+    if (count > MAX_RANGE) return { error: `That range has ${count.toLocaleString()} labels; the most at once is ${MAX_RANGE.toLocaleString()}.` };
+    const width = a[2].length > 1 && a[2].startsWith("0") ? a[2].length : 0;
+    return { labels: Array.from({ length: count }, (_, index) => `${a[1]}${String(first + index * step).padStart(width, "0")}${a[3]}`.slice(0, 60)) };
+  }
+  return { error: "The start needs a number (or a letter) at the end to count from, e.g. D-101." };
+}
+
+export type LabelFillOptions = {
+  /** Device and port number to put the first label on. */
+  startDeviceId: string;
+  startPort: number;
+  /** Keep going onto the next patch panels down the rack when the first one fills up. */
+  continueToNext: boolean;
+  /** Replace labels already on ports; when false, labeled ports are skipped and keep their label. */
+  overwrite: boolean;
+};
+export type LabelFillResult = { design: NetworkDesign; applied: number; leftover: number; first: PortRef | null; last: PortRef | null; devices: string[] };
+
+/** The patch panels in a rack in labeling order: top of the rack down, front before rear. */
+export function labelOrder(design: Pick<NetworkDesign, "devices">, rackId: string) {
+  return design.devices.filter(device => device.rackId === rackId && device.category === "PATCH" && device.ports > 0)
+    .sort((a, b) => (b.positionU + b.heightU) - (a.positionU + a.heightU) || (a.face === b.face ? 0 : a.face === "FRONT" ? -1 : 1));
+}
+
+/** Writes labels onto front ports in order, starting at a device and port, optionally carrying on to the patch panels below it. */
+export function fillPortLabels(design: NetworkDesign, labels: string[], options: LabelFillOptions): LabelFillResult {
+  const start = design.devices.find(device => device.id === options.startDeviceId);
+  const none: LabelFillResult = { design, applied: 0, leftover: labels.length, first: null, last: null, devices: [] };
+  if (!start || !labels.length) return none;
+  const order = labelOrder(design, start.rackId);
+  const index = order.findIndex(device => device.id === start.id);
+  const targets = !options.continueToNext ? [start] : index >= 0 ? order.slice(index) : [start, ...order.filter(device => device.positionU + device.heightU <= start.positionU)];
+  const changes = new Map<string, Record<string, string>>();
+  let next = 0, first: PortRef | null = null, last: PortRef | null = null;
+  for (const [position, device] of targets.entries()) {
+    if (next >= labels.length) break;
+    const portLabels = { ...device.portLabels };
+    let touched = false;
+    for (let port = position === 0 ? Math.max(1, Math.round(options.startPort) || 1) : 1; port <= device.ports && next < labels.length; port++) {
+      const key = `p${port}`;
+      if (!options.overwrite && portLabels[key]) continue;
+      portLabels[key] = labels[next++];
+      touched = true;
+      last = { deviceId: device.id, port: key };
+      first ??= last;
+    }
+    if (touched) changes.set(device.id, portLabels);
+  }
+  if (!changes.size) return none;
+  return {
+    design: { ...design, devices: design.devices.map(device => changes.has(device.id) ? { ...device, portLabels: changes.get(device.id)! } : device) },
+    applied: next, leftover: labels.length - next, first, last, devices: [...changes.keys()],
+  };
 }
 
 /** Where a port sits on the faceplate, in faceplate units: 1000 wide, 100 per rack unit. */
